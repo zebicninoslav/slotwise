@@ -121,6 +121,9 @@ class SW_Catalog {
 		if ( 'rental' === $r['type'] ) {
 			$out['rental'] = self::rental_settings( $settings );
 		}
+		$out['extras']  = SW_Pricing::clean_extras( (array) ( $settings['extras'] ?? array() ), $r['type'] );
+		$out['deposit'] = SW_Pricing::clean_deposit( (array) ( $settings['deposit'] ?? array() ) );
+		$out['payment'] = in_array( $settings['payment'] ?? '', array( 'none', 'online' ), true ) ? $settings['payment'] : '';
 		return $out;
 	}
 
@@ -190,7 +193,16 @@ class SW_Catalog {
 			'approval'        => in_array( $v['approval'] ?? '', array( 'auto', 'manual' ), true ) ? $v['approval'] : '',
 			'status'          => 'hidden' === ( $v['status'] ?? '' ) ? 'hidden' : 'active',
 			'position'        => (int) ( $v['position'] ?? 0 ),
-			'settings'        => wp_json_encode( 'rental' === $type ? self::rental_settings( (array) ( $v['rental'] ?? array() ) ) : array() ),
+			'settings'        => wp_json_encode(
+				array_merge(
+					'rental' === $type ? self::rental_settings( (array) ( $v['rental'] ?? array() ) ) : array(),
+					array(
+						'extras'  => SW_Pricing::clean_extras( (array) ( $v['extras'] ?? array() ), $type ),
+						'deposit' => SW_Pricing::clean_deposit( (array) ( $v['deposit'] ?? array() ) ),
+						'payment' => in_array( $v['payment'] ?? '', array( 'none', 'online' ), true ) ? $v['payment'] : '',
+					)
+				)
+			),
 		);
 
 		if ( $id ) {

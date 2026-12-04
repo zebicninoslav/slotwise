@@ -47,14 +47,34 @@ class SW_Bookings {
 			return $plan;
 		}
 
+		$quote = SW_Pricing::quote( $svc, $plan, self::extras_input( $in['extras'] ?? array() ), (string) ( $in['coupon'] ?? '' ) );
+		if ( '' !== $quote['couponError'] ) {
+			return new WP_Error( 'sw_coupon', $quote['couponError'], array( 'status' => 400, 'field' => 'coupon' ) );
+		}
+
 		$approval = $svc['approval'] ? $svc['approval'] : SW_Settings::get( 'approval' );
 		$status   = $staff_mode
 			? ( in_array( $in['status'] ?? '', self::ACTIVE, true ) ? $in['status'] : 'approved' )
 			: ( 'manual' === $approval ? 'pending' : 'approved' );
 
+		// Paying online: the place is held while the customer pays.
+		$pay_online = ! $staff_mode && $quote['online'] && $quote['payNow'] > 0;
+		if ( $pay_online ) {
+			$status = 'pending';
+		}
+
 		$id = SW_DB::insert(
 			'bookings',
 			$plan + array(
+				'price'          => $quote['total'],
+				'lines'          => wp_json_encode( $quote['lines'] ),
+				'extras'         => wp_json_encode( $quote['extras'] ),
+				'discount'       => $quote['discount'],
+				'coupon_id'      => $quote['couponId'],
+				'deposit'        => $quote['deposit'],
+				'payment_status' => $quote['total'] > 0 ? 'unpaid' : 'none',
+				'payment_method' => $pay_online ? 'woocommerce' : ( $quote['total'] > 0 ? 'on_site' : '' ),
+				'hold_until'     => $pay_online ? SW_DB::now( '+' . SW_Settings::get( 'holdMinutes' ) . ' minutes' ) : null,
 				'ref'           => self::new_ref(),
 				'token'         => wp_generate_password( 32, false ),
 				'service_id'    => $svc['id'],
@@ -132,7 +152,6 @@ class SW_Bookings {
 				'buffer_before' => $svc['bufferBefore'],
 				'buffer_after'  => $svc['bufferAfter'],
 				'quantity'      => $qty,
-				'price'         => self::price( $svc, $qty, 1 ),
 			);
 		}
 
@@ -156,7 +175,6 @@ class SW_Bookings {
 				'buffer_before' => 0,
 				'buffer_after'  => 0,
 				'quantity'      => $qty,
-				'price'         => self::price( $svc, $qty, 1 ),
 			);
 		}
 
@@ -182,7 +200,6 @@ class SW_Bookings {
 			'buffer_before' => 0,
 			'buffer_after'  => 0,
 			'quantity'      => $qty,
-			'price'         => self::price( $svc, $qty, SW_DB::nights( $from, $until ) ),
 		);
 	}
 
@@ -211,27 +228,35 @@ class SW_Bookings {
 	}
 
 	/**
-	 * Price for a booking. Rentals: per unit per night, or a flat price per stay and unit.
+	 * Chosen extras as [ id => qty ].
 	 *
-	 * @param array $svc    Service.
-	 * @param int   $qty    Guests or units.
-	 * @param int   $nights Nights (rentals).
-	 * @return float
+	 * @param mixed $v { id: qty } map or a list of ids.
+	 * @return array
 	 */
-	public static function price( array $svc, $qty, $nights ) {
-		$p = (float) $svc['price'];
-		switch ( $svc['priceUnit'] ) {
-			case 'person':
-				$p *= $qty;
-				break;
-			case 'night':
-				$p *= $qty * $nights;
-				break;
-			case 'stay':
-				$p *= $qty;
-				break;
+	public static function extras_input( $v ) {
+		$out = array();
+		foreach ( (array) $v as $k => $n ) {
+			if ( is_int( $k ) && is_string( $n ) ) {
+				$out[ sanitize_key( $n ) ] = 1;
+			} else {
+				$out[ sanitize_key( (string) $k ) ] = max( 0, (int) $n );
+			}
 		}
-		return (float) apply_filters( 'slotwise_booking_price', round( $p, 2 ), $svc, $qty, $nights );
+		return $out;
+	}
+
+	/**
+	 * Stored extras back to [ id => qty ].
+	 *
+	 * @param array $row Booking row.
+	 * @return array
+	 */
+	private static function stored_extras( array $row ) {
+		$out = array();
+		foreach ( SW_DB::json( $row['extras'] ) as $e ) {
+			$out[ $e['id'] ] = (int) $e['qty'];
+		}
+		return $out;
 	}
 
 	/**
@@ -333,14 +358,23 @@ class SW_Bookings {
 			if ( null === $plan ) {
 				return new WP_Error( 'sw_inactive', __( 'Restore the booking before moving it.', 'slotwise' ), array( 'status' => 400 ) );
 			}
-			$keep_price = ! isset( $in['quantity'] ) && 'rental' !== $svc['type'];
-			if ( $keep_price ) {
-				unset( $plan['price'] );
-			}
-			$data = $plan;
+			$quote = SW_Pricing::quote( $svc, $plan, self::stored_extras( $row ), '', array( 'coupon_id' => (int) $row['coupon_id'] ) );
+			$data  = $plan + array(
+				'price'    => $quote['total'],
+				'lines'    => wp_json_encode( $quote['lines'] ),
+				'discount' => $quote['discount'],
+				'deposit'  => $quote['deposit'],
+			);
 		}
-		if ( isset( $in['price'] ) ) {
+		if ( isset( $in['price'] ) && is_numeric( $in['price'] ) ) {
 			$data['price'] = round( max( 0, (float) $in['price'] ), 2 );
+			$lines         = SW_DB::json( $row['lines'] );
+			$lines[]       = array(
+				'label'  => __( 'Price changed by staff', 'slotwise' ),
+				'amount' => round( $data['price'] - (float) $row['price'], 2 ),
+				'kind'   => 'manual',
+			);
+			$data['lines'] = wp_json_encode( $lines );
 		}
 		if ( isset( $in['internalNote'] ) ) {
 			$data['internal_note'] = sanitize_textarea_field( (string) $in['internalNote'] );
@@ -499,6 +533,17 @@ class SW_Bookings {
 			'fields'    => SW_DB::json( $r['fields'] ),
 			'note'      => (string) $r['note'],
 			'customer'  => array( 'name' => $c ? $c['name'] : '' ),
+			'lines'     => SW_DB::json( $r['lines'] ),
+			'extras'    => SW_DB::json( $r['extras'] ),
+			'discount'  => (float) $r['discount'],
+			'deposit'   => (float) $r['deposit'],
+			'paid'      => (float) $r['paid'],
+			'due'       => round( max( 0.0, (float) $r['price'] - (float) $r['paid'] ), 2 ),
+			'payment'   => array(
+				'status' => $r['payment_status'],
+				'method' => $r['payment_method'],
+			),
+			'holdUntil' => $r['hold_until'],
 		);
 		if ( 'rental' === $r['type'] ) {
 			$out['nights'] = SW_DB::nights( $out['date'], $out['endDate'] );
@@ -515,6 +560,8 @@ class SW_Bookings {
 			$out['createdAt']    = $r['created_at'];
 			$out['bufferBefore'] = (int) $r['buffer_before'];
 			$out['bufferAfter']  = (int) $r['buffer_after'];
+			$out['orderId']      = (int) $r['order_id'];
+			$out['orderUrl']     = $r['order_id'] ? SW_Payments::order_admin_url( (int) $r['order_id'] ) : '';
 		}
 		return $out;
 	}

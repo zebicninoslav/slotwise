@@ -45,6 +45,7 @@ class SW_Admin {
 			'bookings' => __( 'Bookings', 'slotwise' ),
 			'services' => __( 'Services', 'slotwise' ),
 			'staff'    => __( 'Staff', 'slotwise' ),
+			'pricing'  => __( 'Pricing', 'slotwise' ),
 			'settings' => __( 'Settings', 'slotwise' ),
 		);
 		foreach ( $items as $route => $label ) {
@@ -78,6 +79,7 @@ class SW_Admin {
 				'bookingPage' => SW_Frontend::page_url(),
 				'adminUrl'    => admin_url(),
 				'today'       => SW_DB::today(),
+				'payment'     => SW_Payments::has_woocommerce() ? SW_Settings::get( 'payment' ) : 'none',
 			)
 		);
 		echo '</div>';

@@ -1,8 +1,8 @@
 import { useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { get, errorMessage } from '../shared/api';
+import { get, post, errorMessage } from '../shared/api';
 import { money, time, longDate, formatDate, nightsLabel } from '../shared/format';
-import { Spinner, ErrorBox } from '../shared/ui';
+import { Button, Spinner, ErrorBox } from '../shared/ui';
 
 const pad = ( n ) => String( n ).padStart( 2, '0' );
 const stamp = ( date, hm ) => date.replace( /-/g, '' ) + 'T' + ( hm || '00:00' ).replace( ':', '' ) + '00';
@@ -54,6 +54,7 @@ function calendarLinks( b ) {
 export default function Result( { initial, reference, token, fresh, url } ) {
 	const [ b, setB ] = useState( initial || null );
 	const [ error, setError ] = useState( '' );
+	const [ paying, setPaying ] = useState( false );
 	useEffect( () => {
 		if ( ! initial ) {
 			get( '/bookings/view', { ref: reference, key: token } )
@@ -75,7 +76,12 @@ export default function Result( { initial, reference, token, fresh, url } ) {
 		rejected: [ '×', __( 'Booking not accepted', 'slotwise' ), __( 'Sorry, we could not accept this booking.', 'slotwise' ) ],
 		no_show: [ '–', __( 'Missed booking', 'slotwise' ), '' ],
 	};
-	const [ icon, title, text ] = states[ b.status ] || states.pending;
+	let [ icon, title, text ] = states[ b.status ] || states.pending;
+	const awaitingPayment = b.status === 'pending' && b.payment.method === 'woocommerce' && b.payment.status === 'unpaid';
+	if ( awaitingPayment ) {
+		title = __( 'Waiting for payment', 'slotwise' );
+		text = b.canPay ? __( 'Your place is held for a short time. Complete the payment to confirm it.', 'slotwise' ) : __( 'The payment was not completed and the place was released.', 'slotwise' );
+	}
 	const when =
 		b.type === 'rental'
 			? `${ formatDate( b.date ) } – ${ formatDate( b.endDate ) } · ${ nightsLabel( b.nights, b.start === '00:00' ? 'day' : 'night' ) }`
@@ -94,8 +100,18 @@ export default function Result( { initial, reference, token, fresh, url } ) {
 	if ( b.quantity > 1 ) {
 		rows.push( [ b.type === 'rental' ? __( 'Units', 'slotwise' ) : __( 'Guests', 'slotwise' ), b.quantity ] );
 	}
+	b.extras.forEach( ( e ) => rows.push( [ e.name, e.qty > 1 ? `× ${ e.qty }` : __( 'Included', 'slotwise' ) ] ) );
+	if ( b.discount > 0 ) {
+		rows.push( [ __( 'Discount', 'slotwise' ), '−' + money( b.discount, b.currency ) ] );
+	}
 	if ( b.price > 0 ) {
 		rows.push( [ __( 'Total', 'slotwise' ), money( b.price, b.currency ) ] );
+		if ( b.paid > 0 ) {
+			rows.push( [ __( 'Paid', 'slotwise' ), money( b.paid, b.currency ) ] );
+		}
+		if ( b.paid > 0 && b.due > 0 ) {
+			rows.push( [ __( 'To pay on the day', 'slotwise' ), money( b.due, b.currency ) ] );
+		}
 	}
 	const active = b.status === 'approved' || b.status === 'pending';
 	const cal = calendarLinks( b );
@@ -115,7 +131,25 @@ export default function Result( { initial, reference, token, fresh, url } ) {
 					</div>
 				) ) }
 			</dl>
-			{ active && (
+			{ b.canPay && (
+				<div className="sw-actions sw-actions--center">
+					<Button
+						busy={ paying }
+						onClick={ () => {
+							setPaying( true );
+							post( '/bookings/pay', { ref: reference, key: token } )
+								.then( ( r ) => window.location.assign( r.payUrl ) )
+								.catch( ( e ) => {
+									setPaying( false );
+									setError( errorMessage( e ) );
+								} );
+						} }
+					>
+						{ __( 'Complete payment', 'slotwise' ) }
+					</Button>
+				</div>
+			) }
+			{ active && ! awaitingPayment && (
 				<div className="sw-actions sw-actions--center">
 					<a className="sw-button sw-button--secondary" href={ cal.google } target="_blank" rel="noreferrer">
 						{ __( 'Add to Google Calendar', 'slotwise' ) }

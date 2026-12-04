@@ -11,6 +11,7 @@ import Calendar from './Calendar';
 import Bookings from './Bookings';
 import Customers from './Customers';
 import Settings from './Settings';
+import Pricing from './Pricing';
 import { ServiceList, ServiceEditor } from './Services';
 import { StaffList, StaffEditor } from './Staff';
 import { BookingDrawer, NewBooking } from './BookingForms';
@@ -65,6 +66,12 @@ function App( { config } ) {
 		newBooking: ( preset = {} ) => setCreating( preset ),
 	};
 
+	// Moving to another section closes an open booking.
+	useEffect( () => {
+		setDrawer( null );
+		setCreating( null );
+	}, [ section ] );
+
 	// Deep link: #/bookings/12 opens that booking.
 	useEffect( () => {
 		if ( section === 'bookings' && a && /^\d+$/.test( a ) ) {
@@ -78,6 +85,7 @@ function App( { config } ) {
 		[ 'bookings', __( 'Bookings', 'slotwise' ) ],
 		[ 'services', __( 'Services', 'slotwise' ) ],
 		[ 'staff', __( 'Staff', 'slotwise' ) ],
+		[ 'pricing', __( 'Pricing', 'slotwise' ) ],
 		[ 'customers', __( 'Customers', 'slotwise' ) ],
 		[ 'settings', __( 'Settings', 'slotwise' ) ],
 	];
@@ -97,6 +105,8 @@ function App( { config } ) {
 		screen = <StaffEditor key={ a } id={ a } ctx={ ctx } />;
 	} else if ( section === 'staff' ) {
 		screen = <StaffList ctx={ ctx } />;
+	} else if ( section === 'pricing' ) {
+		screen = <Pricing tab={ a } ctx={ ctx } />;
 	} else if ( section === 'customers' ) {
 		screen = <Customers ctx={ ctx } />;
 	} else if ( section === 'settings' ) {

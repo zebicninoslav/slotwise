@@ -26,6 +26,8 @@ class SW_Rest {
 				array( '/slots', 'GET', 'slots' ),
 				array( '/bookings', 'POST', 'book' ),
 				array( '/bookings/view', 'GET', 'view' ),
+				array( '/bookings/pay', 'POST', 'pay' ),
+				array( '/quote', 'POST', 'quote' ),
 			) as $r
 		) {
 			register_rest_route(
@@ -48,7 +50,8 @@ class SW_Rest {
 	public static function catalog() {
 		$services = array_map(
 			function ( $s ) {
-				unset( $s['approval'], $s['status'], $s['position'], $s['imageId'] );
+				$s['online'] = SW_Payments::online_for( $s );
+				unset( $s['approval'], $s['status'], $s['position'], $s['imageId'], $s['payment'] );
 				$s['staff'] = 'appointment' === $s['type'] ? $s['staff'] : array();
 				return $s;
 			},
@@ -181,12 +184,21 @@ class SW_Rest {
 		if ( is_wp_error( $row ) ) {
 			return $row;
 		}
+		$pay_url = null;
+		if ( 'woocommerce' === $row['payment_method'] && 'unpaid' === $row['payment_status'] ) {
+			$pay_url = SW_Payments::start( $row );
+			if ( is_wp_error( $pay_url ) ) {
+				SW_Bookings::set_status( (int) $row['id'], 'cancelled', 'payment_failed' );
+				return $pay_url;
+			}
+		}
 		$out = apply_filters(
 			'slotwise_booking_response',
 			array(
 				'booking' => SW_Bookings::format( $row, false ),
 				'token'   => $row['token'],
 				'url'     => SW_Frontend::booking_url( $row ),
+				'payUrl'  => $pay_url,
 			),
 			$row
 		);
@@ -204,6 +216,42 @@ class SW_Rest {
 		if ( ! $row ) {
 			return new WP_Error( 'sw_not_found', __( 'We could not find this booking. Please use the link from your email.', 'slotwise' ), array( 'status' => 404 ) );
 		}
-		return rest_ensure_response( apply_filters( 'slotwise_booking_view', SW_Bookings::format( $row, false ), $row ) );
+		$out           = SW_Bookings::format( $row, false );
+		$out['canPay'] = ! is_wp_error( SW_Payments::pay_url( $row ) );
+		return rest_ensure_response( apply_filters( 'slotwise_booking_view', $out, $row ) );
+	}
+
+	/**
+	 * POST /bookings/pay?ref=&key=: back to the payment page.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function pay( $r ) {
+		$row = SW_Bookings::by_token( (string) $r['ref'], (string) $r['key'] );
+		if ( ! $row ) {
+			return new WP_Error( 'sw_not_found', __( 'We could not find this booking.', 'slotwise' ), array( 'status' => 404 ) );
+		}
+		$url = SW_Payments::pay_url( $row );
+		return is_wp_error( $url ) ? $url : rest_ensure_response( array( 'payUrl' => $url ) );
+	}
+
+	/**
+	 * POST /quote: the price breakdown for a choice, before booking.
+	 * An invalid coupon does not fail the quote; it comes back as couponError.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function quote( $r ) {
+		$svc = self::service( $r['serviceId'] );
+		if ( is_wp_error( $svc ) ) {
+			return $svc;
+		}
+		$plan = SW_Bookings::resolve( $svc, $r->get_params() );
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
+		}
+		return rest_ensure_response( SW_Pricing::quote( $svc, $plan, SW_Bookings::extras_input( $r['extras'] ?? array() ), (string) $r['coupon'] ) );
 	}
 }

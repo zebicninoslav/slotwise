@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class SW_DB {
 
-	const TABLES = array( 'services', 'categories', 'locations', 'staff', 'service_staff', 'schedules', 'time_off', 'sessions', 'customers', 'bookings' );
+	const TABLES = array( 'services', 'categories', 'locations', 'staff', 'service_staff', 'schedules', 'time_off', 'sessions', 'customers', 'bookings', 'coupons', 'price_rules' );
 
 	/**
 	 * Fixed "now" (Y-m-d H:i:s, site time) for tests; empty for the real clock.

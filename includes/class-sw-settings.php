@@ -33,6 +33,9 @@ class SW_Settings {
 			'timeFormat'     => '24',
 			'fields'         => array(),
 			'accent'         => '#4f46e5',
+			'payment'        => 'none',
+			'holdMinutes'    => 30,
+			'deposit'        => array( 'type' => 'none', 'value' => 0 ),
 		);
 	}
 
@@ -97,6 +100,9 @@ class SW_Settings {
 			'timeFormat'    => '12' === (string) $s['timeFormat'] ? '12' : '24',
 			'fields'        => self::clean_fields( is_array( $s['fields'] ) ? $s['fields'] : array() ),
 			'accent'        => $accent ? $accent : '#4f46e5',
+			'payment'       => 'woocommerce' === $s['payment'] ? 'woocommerce' : 'none',
+			'holdMinutes'   => max( 5, min( 1440, (int) $s['holdMinutes'] ) ),
+			'deposit'       => SW_Pricing::clean_deposit( (array) $s['deposit'], false ),
 		);
 	}
 

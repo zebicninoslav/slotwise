@@ -110,7 +110,7 @@ export function whenText( svc, pick, sessions ) {
 	return '';
 }
 
-function Summary( { svc, staff, staffId, pick, qty, sessions } ) {
+function Summary( { svc, staff, staffId, pick, qty, sessions, quote } ) {
 	if ( ! svc ) {
 		return null;
 	}
@@ -143,10 +143,32 @@ function Summary( { svc, staff, staffId, pick, qty, sessions } ) {
 					</div>
 				) ) }
 			</dl>
-			{ svc.price > 0 && (
+			{ quote && quote.lines.length > 0 && (
+				<dl className="sw-summary__lines">
+					{ quote.lines.map( ( l, i ) => (
+						<div key={ i } className={ `is-${ l.kind } ${ l.amount < 0 ? "is-minus" : "" }` }>
+							<dt>{ l.label }</dt>
+							<dd>{ l.amount < 0 ? '−' + money( -l.amount ) : ( l.kind === 'base' ? '' : '+' ) + money( l.amount ) }</dd>
+						</div>
+					) ) }
+				</dl>
+			) }
+			{ ( quote ? quote.total > 0 : svc.price > 0 ) && (
 				<div className="sw-summary__total">
 					<span>{ __( 'Total', 'slotwise' ) }</span>
-					<strong>{ money( total ) }</strong>
+					<strong>{ money( quote ? quote.total : total ) }</strong>
+				</div>
+			) }
+			{ quote && quote.online && quote.deposit > 0 && (
+				<div className="sw-summary__due">
+					<div>
+						<span>{ __( 'Deposit now', 'slotwise' ) }</span>
+						<strong>{ money( quote.payNow ) }</strong>
+					</div>
+					<div>
+						<span>{ __( 'On the day', 'slotwise' ) }</span>
+						<span>{ money( quote.total - quote.payNow ) }</span>
+					</div>
 				</div>
 			) }
 		</aside>
@@ -166,6 +188,7 @@ function App( { config } ) {
 	const [ category, setCategory ] = useState( config.category || 0 );
 	const [ done, setDone ] = useState( null );
 	const [ sessions, setSessions ] = useState( [] );
+	const [ quote, setQuote ] = useState( null );
 	const top = useRef();
 
 	const load = () => {
@@ -318,9 +341,10 @@ function App( { config } ) {
 						{ step === 'details' && (
 							<Details
 								svc={ svc }
+								request={ { serviceId: svc.id, staffId, quantity: qty, date: pick.date, time: pick.time, sessionId: pick.sessionId, from: pick.from, to: pick.to } }
 								fields={ data.fields.filter( ( f ) => ! f.services.length || f.services.includes( svc.id ) ) }
 								phoneRequired={ data.settings.phoneRequired }
-								total={ priceFor( svc, qty, pick ) }
+								onQuote={ setQuote }
 								onSubmit={ ( contact ) =>
 									post( '/bookings', {
 										serviceId: svc.id,
@@ -332,16 +356,23 @@ function App( { config } ) {
 										from: pick.from,
 										to: pick.to,
 										...contact,
-									} ).then( ( res ) => setDone( res ) )
+									} ).then( ( res ) => {
+										if ( res.payUrl ) {
+											window.location.assign( res.payUrl );
+											return { redirect: true };
+										}
+										setDone( res );
+									} )
 								}
 								onTaken={ () => {
+									setQuote( null );
 									setPick( svc.type === 'appointment' ? { date: pick.date } : {} );
 									setStep( 'when' );
 								} }
 							/>
 						) }
 					</div>
-					<Summary svc={ svc } staff={ data.staff } staffId={ staffId } pick={ pick } qty={ qty } sessions={ sessions } />
+					<Summary svc={ svc } staff={ data.staff } staffId={ staffId } pick={ pick } qty={ qty } sessions={ sessions } quote={ step === 'details' ? quote : null } />
 				</div>
 			) }
 		</div>

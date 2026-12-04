@@ -12,6 +12,7 @@ It comes with working hours, breaks, time off, buffers, custom booking forms, a 
 
 - [Customer view: the booking page →](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/zebicninoslav/slotwise/main/playground/blueprint.json)
 - [Owner view: the admin app →](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/zebicninoslav/slotwise/main/playground/blueprint-admin.json)
+- [With online payments (WooCommerce) →](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/zebicninoslav/slotwise/main/playground/blueprint-woocommerce.json). This one installs WooCommerce first, so allow a minute. Try the cabin to see a 30% deposit.
 
 Both demos load a sample studio by the river:
 
@@ -31,6 +32,10 @@ Log in as `admin` / `password`.
 - **See only real free times.** A month calendar shows which days have room, and each day lists its free times grouped into morning, afternoon and evening. Group classes show how many places are left.
 - **Event dates** show the seats left on each date.
 - **Rentals** use a date-range picker. It respects the minimum and maximum stay, the arrival days and the units still free, and it won't let a stay run into a booked night.
+- **Extras** are optional add-ons such as a hair wash, breakfast for each night or a boat for the stay. They can be one-offs or chosen in quantities.
+- **A discount code** field shows the reason a code doesn't work, for example expired, used up, for another service or under the minimum.
+- **A line-by-line price** comes from the server, so the customer sees exactly what they pay for, for example "Cabin, 3 nights €210 · Weekend nights +€28 · Breakfast +€24 · Code WELCOME10 −€26.20".
+- **Online payment** charges the full amount or only a deposit, with the rest paid on the day. The place is held while the customer pays.
 - **Booking form** asks for name, email and phone, plus any questions you add. Questions can apply to every service or to one.
 - **Confirmation** gives a reference, "Add to Google Calendar", an .ics download and a private link to the booking.
 
@@ -61,6 +66,11 @@ Log in as `admin` / `password`.
   - categories and locations;
   - emails;
   - currency, 12/24-hour clock, first day of the week and accent colour.
+- **Pricing:**
+  - **Price rules** apply by date range, by weekday, from a number of guests or from a number of nights. Each rule changes the price by a percentage or an amount, or sets a fixed price, and the rules apply in order. Ready-made presets cover weekend price, high season, group discount and long-stay discount. Rentals are priced night by night.
+  - **Discount codes** can be a percentage or an amount, with a validity period, a usage limit, a minimum booking and a list of services. Used codes are switched off instead of deleted.
+- **Extras and payment per service:** a list of extras and their prices; whether customers pay online or on the spot; and a deposit as a percentage or an amount.
+- **Payments in the booking:** every price line, the deposit, what has been paid (with a link to the WooCommerce order), what is left, and a "Record payment" button for money taken on the spot.
 - **Customers:** everyone who booked, matched by email, with their booking count and history.
 - **Emails** go to customers when a booking is confirmed, received, changed or cancelled, and to you and the staff member when a new booking arrives.
 
@@ -72,7 +82,9 @@ Log in as `admin` / `password`.
 | Availability | For each staff member who does the service, Slotwise takes that day's working periods and removes time off. It then removes existing bookings with their own buffers, plus any event dates that person leads, and lays start times on the service's grid. Group services let bookings share a start time up to the number of places. |
 | Rentals | Each date is a night (or a day) with N units. A stay is possible only if every date it covers has enough free units and is not closed. |
 | Double booking | Every request is checked again right after it is saved, counting only bookings saved before it. If two people take the last place at the same moment, the second one gets a clear "just taken" message and goes back to pick another time. |
-| Holds | Bookings can carry a hold expiry (`hold_until`), which online payments will use. Expired holds stop counting immediately. |
+| Pricing | `SW_Pricing::quote()` turns a planned booking into lines: base price, the change from each rule (applied date by date, in order), extras, then the code. It also works out the total, the deposit and what is due now. The same quote is used for the customer's summary, the saved booking and re-pricing when a booking is moved. |
+| Payments | Online payment goes through WooCommerce, so every gateway the shop has works. A booking becomes an order with one fee line for the amount due now. Paying confirms the booking, or leaves it waiting when the service needs approval. A failed or refunded order cancels the booking. Payment on the spot is recorded by staff. |
+| Holds | While a customer pays, the place is held (`hold_until`). An expired hold stops counting immediately, and a five-minute cron job cancels it together with its order. If someone pays after the hold expired, the booking is restored when the place is still free. If it is not, the order is put on hold with a note to refund, so nothing is double-booked. |
 | API | `slotwise/v1` with public routes for the catalog, availability, slots, booking and viewing your booking with its secret key, and `admin/*` routes (capability `manage_slotwise`) for everything in the admin app. |
 | Spam | Hidden honeypot field and 10 attempts per IP address per 10 minutes. |
 | Front end | Two React apps on WordPress's own React: the booking widget (`[slotwise]` shortcode or the Slotwise block) and the admin app. Both are bundled with esbuild into `build/`, with `*.asset.php` dependency files. |
@@ -86,6 +98,8 @@ includes/
   class-sw-catalog.php       services, categories, locations, staff
   class-sw-schedule.php      weekly hours, breaks, time off
   class-sw-availability.php  free times, event seats, rental units
+  class-sw-pricing.php       extras, price rules, codes, deposits, quotes
+  class-sw-payments.php      WooCommerce orders, holds, recording payments
   class-sw-bookings.php      booking, moving, statuses, customers
   class-sw-notify.php        emails
   class-sw-rest.php          public API
@@ -117,6 +131,7 @@ Requires WordPress 6.4+ and PHP 8.1+.
 npm install
 npm run build      # or: npm run start (watch)
 php tests/php/test.php
+php tests/php/test-pricing.php
 ```
 
 The PHP tests create the tables from the plugin's own install SQL in an in-memory SQLite database and run the real code with a fixed clock. They cover the following:
@@ -131,10 +146,18 @@ The PHP tests create the tables from the plugin's own install SQL in an in-memor
 - **Public API:** what is exposed, secret links, the spam limit.
 - **Admin API:** search, paging and the calendar feed.
 
+`test-pricing.php` covers the following:
+
+- **Pricing:** extras; weekday, season, group and long-stay rules priced night by night; and discount codes with every limit.
+- **Deposits.**
+- **The full WooCommerce flow:** deposit paid, manual approval after payment, expired holds, paying late (place free or taken), failed payment and refund.
+- **Re-pricing when a booking is moved.**
+
 ### Hooks
 
 - `slotwise_booking_created` (booking row), `slotwise_booking_status` (row, old status, changed by), `slotwise_booking_moved` (new row, old row).
-- `slotwise_booking_price` (filter) sets the price of a booking.
+- `slotwise_quote` (filter) changes a price breakdown, for example to add your own line.
+- `slotwise_booking_paid` (action) runs when an online payment arrives.
 - `slotwise_send_email` (filter) can stop any email.
 - `slotwise_rate_limit` (filter) sets booking attempts per 10 minutes.
 - `slotwise_booking_response`, `slotwise_booking_view` (filters) add data to the booking API responses.
@@ -142,7 +165,7 @@ The PHP tests create the tables from the plugin's own install SQL in an in-memor
 
 ## Roadmap
 
-1. **Pricing and payments:** extras, coupons, seasonal and weekend prices, group and long-stay discounts, deposits, WooCommerce checkout and taxes.
+1. ~~**Pricing and payments**~~, done in 0.2.
 2. **Customer account:** a page to see, cancel and reschedule bookings within your rules; reminder emails; editable email templates; waiting lists.
 3. **Integrations:** calendar feeds for Google, Apple and Outlook; two-way Google Calendar sync; webhooks for Zapier and Make; CSV export.
 

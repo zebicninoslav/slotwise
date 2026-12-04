@@ -143,6 +143,9 @@ export function NewBooking( { services, staff, preset = {}, today, onClose, onSa
 	const [ found, setFound ] = useState( [] );
 	const [ picked, setPicked ] = useState( null );
 	const [ extra, setExtra ] = useState( { status: 'approved', note: '', internalNote: '' } );
+	const [ extras, setExtras ] = useState( {} );
+	const [ coupon, setCoupon ] = useState( '' );
+	const [ quote, setQuote ] = useState( null );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
 	const svc = services.find( ( s ) => s.id === serviceId );
@@ -157,12 +160,24 @@ export function NewBooking( { services, staff, preset = {}, today, onClose, onSa
 		return () => clearTimeout( t );
 	}, [ customer.name, customer.email, picked ] );
 
+	// Live price for what is picked so far.
+	useEffect( () => {
+		setQuote( null );
+		if ( ! whenReady( svc, when ) ) {
+			return;
+		}
+		const t = setTimeout( () => post( '/admin/quote', { serviceId, ...whenPayload( svc, when ), extras, coupon } ).then( setQuote ).catch( () => {} ), 200 );
+		return () => clearTimeout( t );
+	}, [ serviceId, JSON.stringify( when ), JSON.stringify( extras ), coupon ] );
+
 	const save = ( e ) => {
 		e.preventDefault();
 		setBusy( true );
 		setError( '' );
 		post( '/admin/bookings', {
 			serviceId,
+			extras,
+			coupon: quote && quote.coupon ? coupon : '',
 			...whenPayload( svc, when ),
 			...( picked ? { customerId: picked.id, name: picked.name } : customer ),
 			...extra,
@@ -213,6 +228,31 @@ export function NewBooking( { services, staff, preset = {}, today, onClose, onSa
 					) }
 				</Field>
 				<WhenPicker svc={ svc } staffList={ staff } value={ when } onChange={ setWhen } today={ today } />
+				{ svc && svc.extras.length > 0 && (
+					<fieldset className="sw-fieldset">
+						<legend>{ __( 'Extras', 'slotwise' ) }</legend>
+						<div className="sw-chips-pick">
+							{ svc.extras.map( ( x ) => (
+								<label key={ x.id } className="sw-check">
+									<input type="checkbox" checked={ !! extras[ x.id ] } onChange={ ( e ) => setExtras( { ...extras, [ x.id ]: e.target.checked ? 1 : 0 } ) } /> { x.name } <span className="sw-muted">+{ money( x.price ) }</span>
+								</label>
+							) ) }
+						</div>
+					</fieldset>
+				) }
+				<div className="sw-form-grid">
+					<Field label={ __( 'Discount code', 'slotwise' ) }>{ ( id ) => <input id={ id } className="sw-input sw-input--code" value={ coupon } onChange={ ( e ) => setCoupon( e.target.value.toUpperCase() ) } /> }</Field>
+					<div className="sw-quote-mini" aria-live="polite">
+						{ quote && (
+							<>
+								<span className="sw-muted">{ __( 'Total', 'slotwise' ) }</span>
+								<strong>{ money( quote.total ) }</strong>
+								{ quote.couponError && coupon && <span className="sw-danger-text">{ quote.couponError }</span> }
+								{ quote.discount > 0 && <span className="sw-minus">−{ money( quote.discount ) }</span> }
+							</>
+						) }
+					</div>
+				</div>
 				<fieldset className="sw-fieldset">
 					<legend>{ __( 'Customer', 'slotwise' ) }</legend>
 					{ picked ? (
@@ -262,6 +302,95 @@ export function NewBooking( { services, staff, preset = {}, today, onClose, onSa
 }
 
 // ---------------------------------------------------------------------------
+
+const PAY_STATUS = {
+	none: () => __( 'Free', 'slotwise' ),
+	unpaid: () => __( 'Not paid', 'slotwise' ),
+	partial: () => __( 'Deposit paid', 'slotwise' ),
+	paid: () => __( 'Paid', 'slotwise' ),
+	refunded: () => __( 'Refunded', 'slotwise' ),
+};
+
+export function PayBadge( { b } ) {
+	const k = b.payment.status;
+	return <span className={ `sw-badge sw-pay-badge sw-pay-badge--${ k }` }>{ ( PAY_STATUS[ k ] || PAY_STATUS.none )() }</span>;
+}
+
+/** Price lines, what is paid, what is left, and recording money taken on the spot. */
+function PaymentPanel( { b, onChange, toast } ) {
+	const [ amount, setAmount ] = useState( b.due );
+	const [ busy, setBusy ] = useState( false );
+	useEffect( () => setAmount( b.due ), [ b.due ] );
+	const record = () => {
+		setBusy( true );
+		post( `/admin/bookings/${ b.id }/payment`, { amount, method: 'on_site' } )
+			.then( ( x ) => {
+				toast( __( 'Payment recorded.', 'slotwise' ) );
+				onChange( x );
+			} )
+			.catch( ( e ) => toast( errorMessage( e ), true ) )
+			.finally( () => setBusy( false ) );
+	};
+	return (
+		<section className="sw-card sw-card--flat sw-pay">
+			<div className="sw-card__head">
+				<h3 className="sw-card__title">{ __( 'Payment', 'slotwise' ) }</h3>
+				<PayBadge b={ b } />
+			</div>
+			{ b.lines.length > 0 && (
+				<dl className="sw-details sw-details--small">
+					{ b.lines.map( ( l, i ) => (
+						<div key={ i }>
+							<dt>{ l.label }</dt>
+							<dd className={ l.amount < 0 ? 'sw-minus' : '' }>{ l.amount < 0 ? '−' + money( -l.amount, b.currency ) : money( l.amount, b.currency ) }</dd>
+						</div>
+					) ) }
+				</dl>
+			) }
+			<dl className="sw-details">
+				<div>
+					<dt>{ __( 'Total', 'slotwise' ) }</dt>
+					<dd>{ money( b.price, b.currency ) }</dd>
+				</div>
+				{ b.deposit > 0 && (
+					<div>
+						<dt>{ __( 'Deposit', 'slotwise' ) }</dt>
+						<dd>{ money( b.deposit, b.currency ) }</dd>
+					</div>
+				) }
+				<div>
+					<dt>{ __( 'Paid', 'slotwise' ) }</dt>
+					<dd>
+						{ money( b.paid, b.currency ) }
+						{ b.orderUrl && (
+							<>
+								{ ' · ' }
+								<a href={ b.orderUrl }>{ sprintf( __( 'Order #%d', 'slotwise' ), b.orderId ) }</a>
+							</>
+						) }
+					</dd>
+				</div>
+				<div>
+					<dt>{ __( 'Left to pay', 'slotwise' ) }</dt>
+					<dd>
+						<strong>{ money( b.due, b.currency ) }</strong>
+					</dd>
+				</div>
+			</dl>
+			{ b.holdUntil && b.payment.status === 'unpaid' && <p className="sw-muted">{ sprintf( __( 'Waiting for online payment until %s.', 'slotwise' ), time( b.holdUntil.slice( 11, 16 ) ) ) }</p> }
+			{ b.due > 0 && b.status !== 'cancelled' && b.status !== 'rejected' && (
+				<div className="sw-inline-form">
+					<span className="sw-number">
+						<input className="sw-input" type="number" min="0" step="0.01" aria-label={ __( 'Amount received', 'slotwise' ) } value={ amount } onChange={ ( e ) => setAmount( Number( e.target.value ) ) } />
+					</span>
+					<Button variant="secondary" busy={ busy } disabled={ ! amount } onClick={ record }>
+						{ __( 'Record payment', 'slotwise' ) }
+					</Button>
+				</div>
+			) }
+		</section>
+	);
+}
 
 export function BookingDrawer( { id, services, staff, today, onClose, onChanged, toast } ) {
 	const [ b, setB ] = useState( null );
@@ -338,11 +467,9 @@ export function BookingDrawer( { id, services, staff, today, onClose, onChanged,
 								<dd>{ b.quantity }</dd>
 							</div>
 						) }
-						<div>
-							<dt>{ __( 'Price', 'slotwise' ) }</dt>
-							<dd>{ money( b.price, b.currency ) }</dd>
-						</div>
 					</dl>
+
+					<PaymentPanel b={ b } onChange={ ( x ) => { setB( x ); onChanged(); } } toast={ toast } />
 
 					<section className="sw-card sw-card--flat">
 						<h3 className="sw-card__title">{ __( 'Customer', 'slotwise' ) }</h3>

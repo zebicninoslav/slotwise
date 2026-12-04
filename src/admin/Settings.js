@@ -64,7 +64,7 @@ function useSettings( ctx ) {
 }
 
 function General( { ctx } ) {
-	const { error, s, setS, busy, save } = useSettings( ctx );
+	const { data, error, s, setS, busy, save } = useSettings( ctx );
 	if ( error ) {
 		return <ErrorBox message={ error } />;
 	}
@@ -129,6 +129,47 @@ function General( { ctx } ) {
 				</div>
 				<Toggle checked={ s.chooseStaff } onChange={ ( v ) => set( { chooseStaff: v } ) } label={ __( 'Customers choose a staff member', 'slotwise' ) } hint={ __( 'Off: they only pick a time and the least busy person gets it.', 'slotwise' ) } />
 				<Toggle checked={ s.phoneRequired } onChange={ ( v ) => set( { phoneRequired: v } ) } label={ __( 'Phone number is required', 'slotwise' ) } />
+			</section>
+			<section className="sw-card sw-form-card">
+				<h3 className="sw-card__title">{ __( 'Payments', 'slotwise' ) }</h3>
+				<fieldset className="sw-choices">
+					<legend className="sw-sr">{ __( 'How customers pay', 'slotwise' ) }</legend>
+					<label className="sw-choice">
+						<input type="radio" name="sw-payment" checked={ s.payment === 'none' } onChange={ () => set( { payment: 'none' } ) } />
+						<span>
+							<strong>{ __( 'On the spot', 'slotwise' ) }</strong>
+							<span className="sw-muted">{ __( 'Customers book without paying. You record payments in the booking.', 'slotwise' ) }</span>
+						</span>
+					</label>
+					<label className="sw-choice">
+						<input type="radio" name="sw-payment" checked={ s.payment === 'woocommerce' } disabled={ ! ( data && data.hasWooCommerce ) } onChange={ () => set( { payment: 'woocommerce' } ) } />
+						<span>
+							<strong>{ __( 'Online when booking (WooCommerce)', 'slotwise' ) }</strong>
+							<span className="sw-muted">
+								{ data && data.hasWooCommerce
+									? __( 'Any payment method your shop offers. The place is held while the customer pays and the booking is confirmed when the payment arrives.', 'slotwise' )
+									: __( 'Install and activate WooCommerce, with at least one payment method, to take payments online.', 'slotwise' ) }
+							</span>
+						</span>
+					</label>
+				</fieldset>
+				<div className="sw-form-grid">
+					<Field label={ __( 'Hold unpaid places for', 'slotwise' ) }>{ ( id ) => <span className="sw-number"><input id={ id } className="sw-input" type="number" min="5" max="1440" value={ s.holdMinutes } onChange={ ( e ) => set( { holdMinutes: Number( e.target.value ) } ) } /><span className="sw-number__suffix">{ __( 'minutes', 'slotwise' ) }</span></span> }</Field>
+					<Field label={ __( 'Deposit', 'slotwise' ) } hint={ __( 'Services can set their own.', 'slotwise' ) }>
+						{ ( id ) => (
+							<select id={ id } className="sw-input" value={ s.deposit.type } onChange={ ( e ) => set( { deposit: { ...s.deposit, type: e.target.value } } ) }>
+								<option value="none">{ __( 'No deposit: pay in full', 'slotwise' ) }</option>
+								<option value="percent">{ __( 'Percentage', 'slotwise' ) }</option>
+								<option value="fixed">{ __( 'Fixed amount', 'slotwise' ) }</option>
+							</select>
+						) }
+					</Field>
+					{ s.deposit.type !== 'none' && (
+						<Field label={ s.deposit.type === 'percent' ? __( 'Deposit %', 'slotwise' ) : __( 'Deposit amount', 'slotwise' ) }>
+							{ ( id ) => <input id={ id } className="sw-input" type="number" min="0" step={ s.deposit.type === 'percent' ? 1 : 0.01 } value={ s.deposit.value } onChange={ ( e ) => set( { deposit: { ...s.deposit, value: Number( e.target.value ) } } ) } /> }
+						</Field>
+					) }
+				</div>
 			</section>
 			<section className="sw-card sw-form-card">
 				<h3 className="sw-card__title">{ __( 'Emails', 'slotwise' ) }</h3>

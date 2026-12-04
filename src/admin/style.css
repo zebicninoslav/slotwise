@@ -1531,3 +1531,160 @@ body.wp-admin .sw-backdrop--drawer {
 		font-size: 10px;
 	}
 }
+
+/* Phase 2: pricing and payments */
+.sw-grow {
+	flex: 1;
+}
+
+.sw-choices {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.sw-choice {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 12px 14px;
+	border: 1px solid var(--sw-line);
+	border-radius: 10px;
+	cursor: pointer;
+}
+
+.sw-choice:has(input:checked) {
+	border-color: var(--sw-accent-line);
+	background: var(--sw-accent-soft);
+}
+
+.sw-choice input {
+	margin-top: 3px !important;
+}
+
+.sw-choice > span {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.sw-extra-row {
+	display: grid;
+	grid-template-columns: minmax(140px, 2fr) minmax(110px, 1fr) minmax(130px, 1.2fr) 90px minmax(140px, 2fr) 36px;
+	gap: 10px;
+	align-items: end;
+	padding: 12px;
+	border: 1px solid var(--sw-line);
+	border-radius: 10px;
+	background: var(--sw-bg);
+}
+
+@media (max-width: 1100px) {
+	.sw-extra-row {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+.sw-extra-row__remove {
+	align-self: center;
+}
+
+.sw-presets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.sw-chips-pick {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 16px;
+}
+
+.sw-delta {
+	display: inline-flex;
+	padding: 2px 9px;
+	border-radius: 999px;
+	background: var(--sw-amber-soft);
+	color: var(--sw-amber);
+	font-weight: 800;
+	white-space: nowrap;
+}
+
+.sw-delta.is-down {
+	background: var(--sw-green-soft);
+	color: var(--sw-green);
+}
+
+.sw-code {
+	padding: 2px 8px;
+	border-radius: 6px;
+	background: var(--sw-bg);
+	font-weight: 800;
+	letter-spacing: 0.06em;
+}
+
+.sw-admin .sw-input--code,
+.sw-backdrop .sw-input--code {
+	font-weight: 800;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.sw-pay {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.sw-pay .sw-card__head {
+	margin-bottom: 0;
+}
+
+.sw-minus {
+	color: var(--sw-green);
+}
+
+.sw-pay .sw-number .sw-input {
+	max-width: 140px;
+}
+
+.sw-quote-mini {
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	gap: 2px;
+	font-size: 14px;
+}
+
+.sw-quote-mini strong {
+	font-size: 20px;
+}
+
+.sw-danger-text {
+	color: var(--sw-red);
+	font-size: 13px;
+}
+
+.sw-pay-badge--paid {
+	background: var(--sw-green-soft);
+	color: var(--sw-green);
+}
+
+.sw-pay-badge--partial {
+	background: #e0f2fe;
+	color: #0369a1;
+}
+
+.sw-pay-badge--unpaid {
+	background: #fff7ed;
+	color: #c2410c;
+}
+
+.sw-pay-badge--refunded {
+	background: #ede9fe;
+	color: #6d28d9;
+}

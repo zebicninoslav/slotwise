@@ -119,7 +119,8 @@ function home_url( $p = '' ) { return 'https://example.test' . $p; }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
 function get_user_by( $f, $v ) { return false; }
 function get_post( $id ) { return null; }
-function apply_filters( $h, $v ) { if ( 'slotwise_booking_price' === $h && isset( $GLOBALS['sw_price_filter'] ) ) { return call_user_func( $GLOBALS['sw_price_filter'], $v ); } return $v; }
+function apply_filters( $h, $v ) { if ( 'slotwise_quote' === $h && isset( $GLOBALS['sw_price_filter'] ) ) { return call_user_func( $GLOBALS['sw_price_filter'], $v ); } return $v; }
+function add_filter( $h, $cb, $p = 10, $n = 1 ) { add_action( $h, $cb, $p, $n ); }
 function add_action( $h, $cb, $p = 10, $n = 1 ) { $GLOBALS['sw_hooks'][ $h ][ $p ][] = $cb; }
 function do_action( $h, ...$args ) { $list = $GLOBALS['sw_hooks'][ $h ] ?? array(); ksort( $list ); foreach ( $list as $cbs ) { foreach ( $cbs as $cb ) { call_user_func_array( $cb, $args ); } } }
 function wp_mail( $to, $s, $b, $h ) { $GLOBALS['sw_mail'][] = array( 'to' => (array) $to, 's' => $s, 'b' => $b ); return true; }
@@ -141,11 +142,12 @@ class WP_REST_Request implements ArrayAccess {
 	public function offsetUnset( $o ): void { unset( $this->p[ $o ] ); }
 }
 
-foreach ( array( 'db', 'install', 'settings', 'catalog', 'schedule', 'availability', 'bookings', 'notify', 'rest', 'rest-admin', 'frontend', 'admin' ) as $part ) {
+foreach ( array( 'db', 'install', 'settings', 'catalog', 'schedule', 'availability', 'pricing', 'bookings', 'payments', 'notify', 'rest', 'rest-admin', 'frontend', 'admin' ) as $part ) {
 	require SLOTWISE_DIR . "includes/class-sw-$part.php";
 }
 SW_Install::create_tables();
 SW_Notify::init();
+SW_Payments::init();
 
 function sw_check( $cond, $msg ) {
 	echo ( $cond ? 'ok   ' : 'FAIL ' ) . $msg . "\n";

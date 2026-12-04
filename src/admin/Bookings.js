@@ -4,6 +4,7 @@ import { useResource } from '../shared/hooks';
 import { money, time, formatDate, addDays } from '../shared/format';
 import { Button, Spinner, ErrorBox } from '../shared/ui';
 import { PageHead, StatusBadge, Avatar, STATUS } from './common';
+import { PayBadge } from './BookingForms';
 
 /**
  * Bookings list: filters, search, paging. Rows open the booking drawer.
@@ -121,7 +122,14 @@ export default function Bookings( { query, setQuery, ctx } ) {
 											{ b.quantity > 1 && <span className="sw-muted"> × { b.quantity }</span> }
 										</td>
 										<td>{ b.staff ? <span className="sw-inline"><Avatar person={ ctx.staff.find( ( p ) => p.id === b.staff.id ) || b.staff } size={ 22 } /> { b.staff.name }</span> : <span className="sw-muted">—</span> }</td>
-										<td className="sw-num">{ money( b.price, b.currency ) }</td>
+										<td className="sw-num">
+											{ money( b.price, b.currency ) }
+											{ b.price > 0 && (
+												<span className="sw-block">
+													<PayBadge b={ b } />
+												</span>
+											) }
+										</td>
 										<td>
 											<StatusBadge status={ b.status } />
 										</td>

@@ -6,6 +6,7 @@ import { money, duration, priceLabel, time, formatDate, addDays } from '../share
 import { Button, Field, Spinner, ErrorBox, Dialog } from '../shared/ui';
 import { PageHead, TypeBadge, Toggle, NumberInput, ImagePicker, Avatar, TYPES, WEEKDAYS } from './common';
 import { TimeOff } from './Hours';
+import { ServicePricing } from './Pricing';
 
 // ---------------------------------------------------------------------------
 // List
@@ -106,7 +107,7 @@ export function ServiceEditor( { id, type, ctx } ) {
 			.then( ( d ) => {
 				setMeta( d );
 				if ( isNew ) {
-					setS( { type, name: '', description: '', categoryId: 0, locationId: 0, color: '#4f46e5', imageId: 0, image: '', price: 0, approval: '', status: 'active', staff: d.staff.map( ( p ) => p.id ), ...DEFAULTS[ type ] } );
+					setS( { type, name: '', description: '', categoryId: 0, locationId: 0, color: '#4f46e5', imageId: 0, image: '', price: 0, approval: '', status: 'active', staff: d.staff.map( ( p ) => p.id ), extras: [], deposit: { type: '', value: 0 }, payment: '', ...DEFAULTS[ type ] } );
 				} else {
 					const found = d.services.find( ( x ) => x.id === Number( id ) );
 					found ? setS( found ) : setError( __( 'Service not found.', 'slotwise' ) );
@@ -155,6 +156,7 @@ export function ServiceEditor( { id, type, ctx } ) {
 	const tabs = [
 		[ 'general', __( 'Details', 'slotwise' ) ],
 		[ 'booking', s.type === 'rental' ? __( 'Stay rules', 'slotwise' ) : __( 'Scheduling', 'slotwise' ) ],
+		[ 'pricing', __( 'Extras & payment', 'slotwise' ) ],
 		...( s.type === 'appointment' ? [ [ 'staff', __( 'Staff', 'slotwise' ) ] ] : [] ),
 		...( s.type === 'event' && ! isNew ? [ [ 'sessions', __( 'Dates', 'slotwise' ) ] ] : [] ),
 		...( ! isNew ? [ [ 'closed', __( 'Closed days', 'slotwise' ) ] ] : [] ),
@@ -352,6 +354,8 @@ export function ServiceEditor( { id, type, ctx } ) {
 					</div>
 				</div>
 			) }
+
+			{ tab === 'pricing' && <ServicePricing s={ s } set={ set } payment={ ctx.config.payment } /> }
 
 			{ tab === 'sessions' && <Sessions svc={ s } staff={ meta.staff } locations={ meta.locations } ctx={ ctx } /> }
 

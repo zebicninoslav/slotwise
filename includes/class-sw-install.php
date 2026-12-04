@@ -36,6 +36,30 @@ class SW_Install {
 			SW_Schedule::save_week( 'business', 0, $week );
 		}
 		SW_Frontend::create_page();
+		if ( ! wp_next_scheduled( 'slotwise_release_holds' ) ) {
+			wp_schedule_event( time() + 300, 'slotwise_five_minutes', 'slotwise_release_holds' );
+		}
+	}
+
+	/**
+	 * Deactivation: stop the clean-up job.
+	 */
+	public static function deactivate() {
+		wp_clear_scheduled_hook( 'slotwise_release_holds' );
+	}
+
+	/**
+	 * Five-minute schedule for releasing unpaid places.
+	 *
+	 * @param array $schedules Schedules.
+	 * @return array
+	 */
+	public static function schedules( $schedules ) {
+		$schedules['slotwise_five_minutes'] = array(
+			'interval' => 300,
+			'display'  => __( 'Every five minutes', 'slotwise' ),
+		);
+		return $schedules;
 	}
 
 	/**
@@ -44,6 +68,9 @@ class SW_Install {
 	public static function maybe_upgrade() {
 		if ( get_option( 'slotwise_db_version' ) !== SLOTWISE_DB_VERSION ) {
 			self::create_tables();
+			if ( function_exists( 'wp_next_scheduled' ) && ! wp_next_scheduled( 'slotwise_release_holds' ) ) {
+				wp_schedule_event( time() + 300, 'slotwise_five_minutes', 'slotwise_release_holds' );
+			}
 		}
 	}
 
@@ -186,6 +213,15 @@ class SW_Install {
 				internal_note text NULL,
 				source varchar(10) NOT NULL DEFAULT 'online',
 				hold_until datetime NULL,
+				lines longtext NULL,
+				extras longtext NULL,
+				discount decimal(12,2) NOT NULL DEFAULT 0,
+				coupon_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				deposit decimal(12,2) NOT NULL DEFAULT 0,
+				paid decimal(12,2) NOT NULL DEFAULT 0,
+				payment_status varchar(12) NOT NULL DEFAULT 'none',
+				payment_method varchar(20) NOT NULL DEFAULT '',
+				order_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id),
@@ -194,7 +230,39 @@ class SW_Install {
 				KEY service_start (service_id,start_at),
 				KEY session_id (session_id),
 				KEY customer_id (customer_id),
-				KEY status (status)
+				KEY status (status),
+				KEY hold_until (hold_until)
+			) $c;",
+			'CREATE TABLE ' . $t( 'coupons' ) . " (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				code varchar(40) NOT NULL,
+				kind varchar(10) NOT NULL DEFAULT 'percent',
+				amount decimal(12,2) NOT NULL DEFAULT 0,
+				valid_from date NULL,
+				valid_to date NULL,
+				max_uses int(11) NOT NULL DEFAULT 0,
+				min_total decimal(12,2) NOT NULL DEFAULT 0,
+				service_ids varchar(255) NOT NULL DEFAULT '',
+				active tinyint(1) NOT NULL DEFAULT 1,
+				note varchar(190) NOT NULL DEFAULT '',
+				created_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY code (code)
+			) $c;",
+			'CREATE TABLE ' . $t( 'price_rules' ) . " (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				name varchar(190) NOT NULL,
+				service_ids varchar(255) NOT NULL DEFAULT '',
+				date_from date NULL,
+				date_to date NULL,
+				weekdays varchar(20) NOT NULL DEFAULT '',
+				min_qty smallint(5) unsigned NOT NULL DEFAULT 0,
+				min_nights smallint(5) unsigned NOT NULL DEFAULT 0,
+				adjust varchar(10) NOT NULL DEFAULT 'percent',
+				amount decimal(12,2) NOT NULL DEFAULT 0,
+				active tinyint(1) NOT NULL DEFAULT 1,
+				position int(11) NOT NULL DEFAULT 0,
+				PRIMARY KEY  (id)
 			) $c;",
 		);
 		foreach ( $sql as $q ) {

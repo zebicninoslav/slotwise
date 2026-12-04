@@ -33,6 +33,12 @@ class SW_Rest_Admin {
 			'/admin/(?P<table>categories|locations)' => array( 'GET' => 'terms', 'POST' => 'save_term' ),
 			'/admin/(?P<table>categories|locations)/(?P<id>\d+)' => array( 'PUT' => 'save_term', 'DELETE' => 'delete_term' ),
 			'/admin/customers'                      => array( 'GET' => 'customers' ),
+			'/admin/bookings/(?P<id>\d+)/payment'   => array( 'POST' => 'record_payment' ),
+			'/admin/coupons'                        => array( 'GET' => 'coupons', 'POST' => 'save_coupon' ),
+			'/admin/coupons/(?P<id>\d+)'            => array( 'PUT' => 'save_coupon', 'DELETE' => 'delete_coupon' ),
+			'/admin/price-rules'                    => array( 'GET' => 'rules', 'POST' => 'save_rule' ),
+			'/admin/price-rules/(?P<id>\d+)'        => array( 'PUT' => 'save_rule', 'DELETE' => 'delete_rule' ),
+			'/admin/quote'                          => array( 'POST' => 'quote' ),
 			'/admin/settings'                       => array( 'GET' => 'settings', 'PUT' => 'save_settings' ),
 			'/admin/business-hours'                 => array( 'GET' => 'business_hours', 'PUT' => 'save_business_hours' ),
 		);
@@ -533,6 +539,102 @@ class SW_Rest_Admin {
 		return rest_ensure_response( SW_Bookings::customers( (string) $r['search'], (int) ( $r['limit'] ? $r['limit'] : 50 ) ) );
 	}
 
+	// ---- Pricing and payments -----------------------------------------
+
+	/**
+	 * POST /admin/bookings/{id}/payment: money received on the spot (or a correction).
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function record_payment( $r ) {
+		$method = in_array( $r['method'], array( 'on_site', 'manual' ), true ) ? $r['method'] : 'on_site';
+		$row    = SW_Payments::record( (int) $r['id'], (float) $r['amount'], $method );
+		return self::out( is_wp_error( $row ) ? $row : SW_Bookings::format( $row ) );
+	}
+
+	/**
+	 * GET /admin/coupons.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function coupons() {
+		return rest_ensure_response( SW_Pricing::coupons() );
+	}
+
+	/**
+	 * POST|PUT /admin/coupons.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function save_coupon( $r ) {
+		return self::out( SW_Pricing::save_coupon( $r->get_params(), (int) $r['id'] ), $r['id'] ? 200 : 201 );
+	}
+
+	/**
+	 * DELETE /admin/coupons/{id}. Used coupons are switched off instead.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function delete_coupon( $r ) {
+		$id = (int) $r['id'];
+		if ( ! SW_DB::find( 'coupons', $id ) ) {
+			return SW_Catalog::not_found();
+		}
+		if ( (int) SW_DB::value( 'SELECT COUNT(*) FROM {bookings} WHERE coupon_id = %d', array( $id ) ) ) {
+			SW_DB::update( 'coupons', $id, array( 'active' => 0 ) );
+			return rest_ensure_response( array( 'deleted' => false, 'disabled' => true ) );
+		}
+		SW_DB::delete( 'coupons', array( 'id' => $id ) );
+		return rest_ensure_response( array( 'deleted' => true, 'disabled' => false ) );
+	}
+
+	/**
+	 * GET /admin/price-rules.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function rules() {
+		return rest_ensure_response( SW_Pricing::rules() );
+	}
+
+	/**
+	 * POST|PUT /admin/price-rules.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function save_rule( $r ) {
+		return self::out( SW_Pricing::save_rule( $r->get_params(), (int) $r['id'] ), $r['id'] ? 200 : 201 );
+	}
+
+	/**
+	 * DELETE /admin/price-rules/{id}.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function delete_rule( $r ) {
+		return self::out( SW_DB::delete( 'price_rules', array( 'id' => (int) $r['id'] ) ) ? array( 'deleted' => true ) : null );
+	}
+
+	/**
+	 * POST /admin/quote: price for a staff booking (no notice or window).
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function quote( $r ) {
+		$svc = SW_Catalog::service( (int) $r['serviceId'] );
+		if ( ! $svc ) {
+			return SW_Catalog::not_found();
+		}
+		$plan = SW_Bookings::resolve( $svc, $r->get_params(), true, (int) $r['ignore'] );
+		return is_wp_error( $plan ) ? $plan : rest_ensure_response( SW_Pricing::quote( $svc, $plan, SW_Bookings::extras_input( $r['extras'] ?? array() ), (string) $r['coupon'] ) );
+	}
+
 	// ---- Settings ------------------------------------------------------
 
 	/**
@@ -544,8 +646,9 @@ class SW_Rest_Admin {
 		return rest_ensure_response(
 			array(
 				'settings'    => SW_Settings::all(),
-				'bookingPage' => SW_Frontend::page_url(),
-				'siteName'    => get_bloginfo( 'name' ),
+				'bookingPage'    => SW_Frontend::page_url(),
+				'siteName'       => get_bloginfo( 'name' ),
+				'hasWooCommerce' => SW_Payments::has_woocommerce(),
 			)
 		);
 	}

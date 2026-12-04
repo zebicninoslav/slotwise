@@ -19,6 +19,31 @@ class SW_Notify {
 		add_action( 'slotwise_booking_created', array( __CLASS__, 'created' ) );
 		add_action( 'slotwise_booking_status', array( __CLASS__, 'status' ), 10, 3 );
 		add_action( 'slotwise_booking_moved', array( __CLASS__, 'moved' ) );
+		add_action( 'slotwise_booking_paid', array( __CLASS__, 'paid' ) );
+	}
+
+	/**
+	 * Whether a booking is still waiting for its online payment.
+	 *
+	 * @param array $row Row.
+	 * @return bool
+	 */
+	private static function awaiting_payment( array $row ) {
+		return 'woocommerce' === $row['payment_method'] && 'unpaid' === $row['payment_status'];
+	}
+
+	/**
+	 * Online payment received while the booking still needs approval.
+	 *
+	 * @param array $row Row.
+	 */
+	public static function paid( $row ) {
+		if ( 'pending' !== $row['status'] ) {
+			return;
+		}
+		$b = SW_Bookings::format( $row );
+		self::to_customer( $b, $row, __( 'We received your booking request', 'slotwise' ), __( 'Thank you, your payment was received. We will confirm your booking shortly.', 'slotwise' ) );
+		self::to_team( $b, __( 'New paid booking request – please approve', 'slotwise' ) . ' – ' . $b['ref'] );
 	}
 
 	/**
@@ -27,6 +52,9 @@ class SW_Notify {
 	 * @param array $row Booking row.
 	 */
 	public static function created( $row ) {
+		if ( self::awaiting_payment( $row ) ) {
+			return; // Emails go out once it is paid.
+		}
 		$b = SW_Bookings::format( $row );
 		if ( 'approved' === $b['status'] ) {
 			self::to_customer( $b, $row, __( 'Your booking is confirmed', 'slotwise' ), __( 'Thank you! Your booking is confirmed. Here are the details:', 'slotwise' ) );
@@ -49,7 +77,11 @@ class SW_Notify {
 	public static function status( $row, $old, $by ) {
 		$b = SW_Bookings::format( $row );
 		if ( 'approved' === $b['status'] && 'pending' === $old ) {
-			self::to_customer( $b, $row, __( 'Your booking is confirmed', 'slotwise' ), __( 'Good news: your booking is confirmed.', 'slotwise' ) );
+			$intro = 'payment' === $by ? __( 'Thank you, your payment was received and your booking is confirmed.', 'slotwise' ) : __( 'Good news: your booking is confirmed.', 'slotwise' );
+			self::to_customer( $b, $row, __( 'Your booking is confirmed', 'slotwise' ), $intro );
+			if ( 'payment' === $by ) {
+				self::to_team( $b, __( 'New paid booking', 'slotwise' ) . ' – ' . $b['ref'] );
+			}
 		} elseif ( in_array( $b['status'], array( 'cancelled', 'rejected' ), true ) && 'staff' === $by && in_array( $old, SW_Bookings::ACTIVE, true ) ) {
 			self::to_customer(
 				$b,
@@ -156,8 +188,17 @@ class SW_Notify {
 		if ( $b['quantity'] > 1 ) {
 			$rows[ 'rental' === $b['type'] ? __( 'Units', 'slotwise' ) : __( 'Guests', 'slotwise' ) ] = (string) $b['quantity'];
 		}
+		foreach ( $b['extras'] as $e ) {
+			$rows[ $e['name'] ] = $e['qty'] > 1 ? '× ' . $e['qty'] : __( 'Yes', 'slotwise' );
+		}
 		if ( $b['price'] > 0 ) {
-			$rows[ __( 'Price', 'slotwise' ) ] = number_format_i18n( $b['price'], 2 ) . ' ' . $b['currency'];
+			$rows[ __( 'Total', 'slotwise' ) ] = number_format_i18n( $b['price'], 2 ) . ' ' . $b['currency'];
+			if ( $b['paid'] > 0 ) {
+				$rows[ __( 'Paid', 'slotwise' ) ] = number_format_i18n( $b['paid'], 2 ) . ' ' . $b['currency'];
+			}
+			if ( $b['paid'] > 0 && $b['due'] > 0 ) {
+				$rows[ __( 'To pay on the day', 'slotwise' ) ] = number_format_i18n( $b['due'], 2 ) . ' ' . $b['currency'];
+			}
 		}
 		$html = '<table style="border-collapse:collapse;margin:16px 0">';
 		foreach ( $rows as $label => $value ) {
