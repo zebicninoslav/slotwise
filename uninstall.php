@@ -1,0 +1,29 @@
+<?php
+/**
+ * Removes Slotwise data. Define SLOTWISE_KEEP_DATA to keep it.
+ *
+ * @package Slotwise
+ */
+
+defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
+
+if ( defined( 'SLOTWISE_KEEP_DATA' ) && SLOTWISE_KEEP_DATA ) {
+	return;
+}
+
+global $wpdb;
+foreach ( array( 'services', 'categories', 'locations', 'staff', 'service_staff', 'schedules', 'time_off', 'sessions', 'customers', 'bookings' ) as $slotwise_table ) {
+	$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}sw_{$slotwise_table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+}
+
+$slotwise_page = (int) get_option( 'slotwise_page_id' );
+if ( $slotwise_page ) {
+	wp_delete_post( $slotwise_page, true );
+}
+foreach ( array( 'slotwise_settings', 'slotwise_db_version', 'slotwise_page_id' ) as $slotwise_option ) {
+	delete_option( $slotwise_option );
+}
+$slotwise_role = get_role( 'administrator' );
+if ( $slotwise_role ) {
+	$slotwise_role->remove_cap( 'manage_slotwise' );
+}

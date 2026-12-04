@@ -1,0 +1,49 @@
+{
+	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
+	"meta": {
+		"title": "Slotwise demo",
+		"description": "Booking for appointments with staff, events with seats and rentals by the night or day. The site opens on the booking page; the admin is under Slotwise in wp-admin.",
+		"author": "zebicninoslav",
+		"categories": [
+			"Booking",
+			"Appointments"
+		]
+	},
+	"landingPage": "/",
+	"preferredVersions": {
+		"php": "8.3",
+		"wp": "latest"
+	},
+	"features": {
+		"networking": true
+	},
+	"steps": [
+		{
+			"step": "login",
+			"username": "admin",
+			"password": "password"
+		},
+		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "git:directory",
+				"url": "https://github.com/zebicninoslav/slotwise",
+				"ref": "main",
+				"path": "/"
+			},
+			"options": {
+				"activate": true
+			}
+		},
+		{
+			"step": "setSiteOptions",
+			"options": {
+				"permalink_structure": "/%postname%/"
+			}
+		},
+		{
+			"step": "runPHP",
+			"code": "<?php require '/wordpress/wp-load.php'; wp_set_current_user( 1 ); foreach ( glob( WP_PLUGIN_DIR . '/*/playground/setup.php' ) as $f ) { if ( false !== strpos( file_get_contents( $f ), '@package Slotwise' ) ) { require $f; } }"
+		}
+	]
+}

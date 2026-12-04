@@ -1,0 +1,16 @@
+{
+	"name": "slotwise",
+	"version": "0.1.0",
+	"description": "Booking system for WordPress: appointments, events and rentals.",
+	"author": "Ninoslav Zebic",
+	"license": "GPL-2.0-or-later",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "node scripts/build.mjs",
+		"start": "node scripts/build.mjs --watch"
+	},
+	"devDependencies": {
+		"esbuild": "^0.24.0"
+	}
+}

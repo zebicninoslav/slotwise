@@ -1,0 +1,151 @@
+# Slotwise
+
+One booking system for WordPress that covers three kinds of booking:
+
+- **Appointments with staff.** Haircuts, massages, consultations, lessons and group classes.
+- **Events with seats.** Tours, workshops and classes on set dates.
+- **Rentals.** Rooms and cabins by the night, boats, bikes or kayaks by the day.
+
+It comes with working hours, breaks, time off, buffers, custom booking forms, a full admin calendar and a booking widget that works on any page.
+
+**Live demos in WordPress Playground:**
+
+- [Customer view: the booking page →](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/zebicninoslav/slotwise/main/playground/blueprint.json)
+- [Owner view: the admin app →](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/zebicninoslav/slotwise/main/playground/blueprint-admin.json)
+
+Both demos load a sample studio by the river:
+
+- two hairdressers;
+- a massage therapist with her own hours;
+- a yoga class;
+- guided tours on weekends;
+- kayaks rented by the day;
+- a cabin rented by the night.
+
+Log in as `admin` / `password`.
+
+## For customers
+
+- **Pick a service.** Cards are grouped by category, with type, length and price ("€35 / person", "€70 / night").
+- **Pick a person or "Anyone available".** With "Anyone available", the booking goes to the least busy staff member who is free at that time.
+- **See only real free times.** A month calendar shows which days have room, and each day lists its free times grouped into morning, afternoon and evening. Group classes show how many places are left.
+- **Event dates** show the seats left on each date.
+- **Rentals** use a date-range picker. It respects the minimum and maximum stay, the arrival days and the units still free, and it won't let a stay run into a booked night.
+- **Booking form** asks for name, email and phone, plus any questions you add. Questions can apply to every service or to one.
+- **Confirmation** gives a reference, "Add to Google Calendar", an .ics download and a private link to the booking.
+
+## For the owner
+
+- **Dashboard** shows today's bookings, requests waiting for approval (approve or reject them in place), the next 7 days, and this month's bookings and revenue.
+- **Calendar** has three views:
+  - **Day:** one column per staff member, with their working hours shaded and time off marked.
+  - **Week:** rentals appear in an all-day row.
+  - **Month:** a compact grid of the whole month.
+
+  Click an empty time to add a booking there, already filled in with that person and time.
+- **Booking drawer** lets you approve, reject, cancel, restore, mark a no-show or move a booking to another time, person, date or set of dates. Moves are checked like a new booking. You can also keep an internal note and see the customer's answers.
+- **Phone and walk-in bookings** are added by staff. You can pick an existing customer as you type, and email is optional.
+- **Services:**
+  - All types: price per booking, person, night or stay; colour, image, category and location; how far ahead it can be booked; automatic or manual approval; closed days for that service only.
+  - Appointments: duration, time before and after (buffers), how often start times are offered, and places per time slot (group classes).
+  - Events: dates added one by one or as a weekly series, each with its own seats and guide; dates can be cancelled or reopened.
+  - Rentals: number of units, rented by night or by day, check-in and check-out times, minimum and maximum stay, and arrival days.
+- **Staff:** profile, photo, services, their own weekly hours (or the business hours), breaks as extra periods, and time off (whole days or a few hours).
+- **Settings:**
+  - business hours and holidays;
+  - approval mode;
+  - default slot step;
+  - whether customers choose staff;
+  - required phone;
+  - booking form builder;
+  - categories and locations;
+  - emails;
+  - currency, 12/24-hour clock, first day of the week and accent colour.
+- **Customers:** everyone who booked, matched by email, with their booking count and history.
+- **Emails** go to customers when a booking is confirmed, received, changed or cancelled, and to you and the staff member when a new booking arrives.
+
+## How it works
+
+| Part | Details |
+| --- | --- |
+| Data | Ten custom tables: services, categories, locations, staff, service–staff links, schedules, time off, event sessions, customers and bookings. Times are stored in the site's time zone. Every query is prepared. |
+| Availability | For each staff member who does the service, Slotwise takes that day's working periods and removes time off. It then removes existing bookings with their own buffers, plus any event dates that person leads, and lays start times on the service's grid. Group services let bookings share a start time up to the number of places. |
+| Rentals | Each date is a night (or a day) with N units. A stay is possible only if every date it covers has enough free units and is not closed. |
+| Double booking | Every request is checked again right after it is saved, counting only bookings saved before it. If two people take the last place at the same moment, the second one gets a clear "just taken" message and goes back to pick another time. |
+| Holds | Bookings can carry a hold expiry (`hold_until`), which online payments will use. Expired holds stop counting immediately. |
+| API | `slotwise/v1` with public routes for the catalog, availability, slots, booking and viewing your booking with its secret key, and `admin/*` routes (capability `manage_slotwise`) for everything in the admin app. |
+| Spam | Hidden honeypot field and 10 attempts per IP address per 10 minutes. |
+| Front end | Two React apps on WordPress's own React: the booking widget (`[slotwise]` shortcode or the Slotwise block) and the admin app. Both are bundled with esbuild into `build/`, with `*.asset.php` dependency files. |
+
+```
+slotwise.php
+includes/
+  class-sw-db.php            table names, query helpers, dates
+  class-sw-install.php       tables, capability, default hours, booking page
+  class-sw-settings.php      settings and custom form fields
+  class-sw-catalog.php       services, categories, locations, staff
+  class-sw-schedule.php      weekly hours, breaks, time off
+  class-sw-availability.php  free times, event seats, rental units
+  class-sw-bookings.php      booking, moving, statuses, customers
+  class-sw-notify.php        emails
+  class-sw-rest.php          public API
+  class-sw-rest-admin.php    admin API
+  class-sw-frontend.php      shortcode, block, booking page
+  class-sw-admin.php         wp-admin screen
+src/booking/                 booking widget
+src/admin/                   admin app
+tests/php/                   tests against a real SQLite database
+playground/                  live demo
+```
+
+## Install
+
+1. Download the repository as a ZIP and upload it in **Plugins → Add New → Upload**.
+2. Activate it. A **Book online** page is created with the `[slotwise]` shortcode. Monday–Friday 9–17 with a lunch break and Saturday 9–13 are set as starting business hours.
+3. Open **Slotwise** in wp-admin, adjust your hours, add staff if you have any, and add your first service.
+
+Shortcodes:
+
+- `[slotwise]` shows all services.
+- `[slotwise category="1"]`, `[slotwise service="3"]` or `[slotwise staff="2"]` narrow it down.
+
+Requires WordPress 6.4+ and PHP 8.1+.
+
+## Development
+
+```bash
+npm install
+npm run build      # or: npm run start (watch)
+php tests/php/test.php
+```
+
+The PHP tests create the tables from the plugin's own install SQL in an in-memory SQLite database and run the real code with a fixed clock. They cover the following:
+
+- **Appointments:** slots with notice, breaks, own hours and staff filters; "anyone available" spreading the work; buffers.
+- **Time off and closures:** staff, service and business closures; partial-day time off.
+- **Group classes and simultaneous bookings.**
+- **Events:** session series, seats, notice and cancelled dates.
+- **Rentals:** nights and days, minimum and maximum stay, check-out day reuse, units, maintenance and arrival days.
+- **Booking changes:** approval, moving, cancelling and restoring.
+- **Customers and forms:** matching customers by email, custom fields, required phone.
+- **Public API:** what is exposed, secret links, the spam limit.
+- **Admin API:** search, paging and the calendar feed.
+
+### Hooks
+
+- `slotwise_booking_created` (booking row), `slotwise_booking_status` (row, old status, changed by), `slotwise_booking_moved` (new row, old row).
+- `slotwise_booking_price` (filter) sets the price of a booking.
+- `slotwise_send_email` (filter) can stop any email.
+- `slotwise_rate_limit` (filter) sets booking attempts per 10 minutes.
+- `slotwise_booking_response`, `slotwise_booking_view` (filters) add data to the booking API responses.
+- Define `SLOTWISE_KEEP_DATA` to keep data when the plugin is uninstalled.
+
+## Roadmap
+
+1. **Pricing and payments:** extras, coupons, seasonal and weekend prices, group and long-stay discounts, deposits, WooCommerce checkout and taxes.
+2. **Customer account:** a page to see, cancel and reschedule bookings within your rules; reminder emails; editable email templates; waiting lists.
+3. **Integrations:** calendar feeds for Google, Apple and Outlook; two-way Google Calendar sync; webhooks for Zapier and Make; CSV export.
+
+## License
+
+GPL-2.0-or-later

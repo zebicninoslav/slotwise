@@ -1,0 +1,345 @@
+/* Shared tokens and controls for the booking widget and the admin app. */
+.sw-root,
+.sw-backdrop {
+	--sw-accent: #4f46e5;
+	--sw-accent-dark: color-mix(in srgb, var(--sw-accent) 82%, #000);
+	--sw-accent-soft: color-mix(in srgb, var(--sw-accent) 10%, #fff);
+	--sw-accent-line: color-mix(in srgb, var(--sw-accent) 35%, #fff);
+	--sw-text: #0f172a;
+	--sw-muted: #64748b;
+	--sw-line: #e2e8f0;
+	--sw-bg: #f8fafc;
+	--sw-card: #fff;
+	--sw-amber: #b45309;
+	--sw-amber-soft: #fef3c7;
+	--sw-green: #15803d;
+	--sw-green-soft: #dcfce7;
+	--sw-red: #b91c1c;
+	--sw-red-soft: #fee2e2;
+	--sw-radius: 14px;
+	color: var(--sw-text);
+	font-family: inherit;
+	font-size: 16px;
+	line-height: 1.5;
+	text-align: left;
+}
+
+.sw-root *,
+.sw-root *::before,
+.sw-root *::after,
+.sw-backdrop * {
+	box-sizing: border-box;
+}
+
+:where(.sw-root) :where(h1, h2, h3, p, dl, dd, ol, ul) {
+	margin: 0;
+	padding: 0;
+}
+
+:where(.sw-root) li {
+	list-style: none;
+}
+
+.sw-sr {
+	position: absolute !important;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(1px, 1px, 1px, 1px);
+	white-space: nowrap;
+}
+
+.sw-muted {
+	color: var(--sw-muted);
+	font-size: 14px;
+}
+
+.sw-center {
+	text-align: center;
+}
+
+.sw-link {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--sw-accent);
+	font: inherit;
+	font-weight: 600;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+/* Buttons */
+.sw-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 46px;
+	padding: 10px 22px;
+	border: 1px solid transparent;
+	border-radius: 10px;
+	font: inherit;
+	font-size: 15px;
+	font-weight: 700;
+	line-height: 1.2;
+	text-decoration: none !important;
+	cursor: pointer;
+	transition: background-color 0.15s, border-color 0.15s;
+}
+
+.sw-button--primary {
+	background: var(--sw-accent);
+	color: #fff !important;
+}
+
+.sw-button--primary:hover:not(:disabled) {
+	background: var(--sw-accent-dark);
+}
+
+.sw-button--secondary {
+	border-color: #cbd5e1;
+	background: #fff;
+	color: var(--sw-text) !important;
+}
+
+.sw-button--secondary:hover:not(:disabled) {
+	border-color: var(--sw-text);
+}
+
+.sw-button--danger {
+	border-color: #f1c4c0;
+	background: #fff;
+	color: var(--sw-red) !important;
+}
+
+.sw-button--danger:hover:not(:disabled) {
+	border-color: var(--sw-red);
+}
+
+.sw-button--small {
+	min-height: 34px;
+	padding: 6px 12px;
+	font-size: 13px;
+}
+
+.sw-button:disabled {
+	cursor: not-allowed;
+	opacity: 0.55;
+}
+
+.sw-button.is-busy::after {
+	content: "";
+	width: 14px;
+	height: 14px;
+	border: 2px solid currentColor;
+	border-right-color: transparent;
+	border-radius: 50%;
+	animation: sw-spin 0.7s linear infinite;
+}
+
+.sw-icon-button {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 1px solid var(--sw-line);
+	border-radius: 10px;
+	background: #fff;
+	color: var(--sw-text);
+	font-size: 22px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.sw-icon-button:hover:not(:disabled) {
+	border-color: var(--sw-text);
+}
+
+.sw-icon-button:disabled {
+	cursor: default;
+	opacity: 0.35;
+}
+
+.sw-root :focus-visible,
+.sw-backdrop :focus-visible {
+	outline: 3px solid color-mix(in srgb, var(--sw-accent) 45%, transparent);
+	outline-offset: 2px;
+}
+
+/* Fields */
+.sw-field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.sw-field__label {
+	font-size: 14px;
+	font-weight: 700;
+}
+
+.sw-field__hint {
+	color: var(--sw-muted);
+	font-size: 13px;
+}
+
+.sw-root .sw-input,
+.sw-backdrop .sw-input {
+	width: 100%;
+	min-height: 46px;
+	margin: 0;
+	padding: 10px 13px;
+	border: 1px solid #cbd5e1;
+	border-radius: 10px;
+	background: #fff;
+	color: var(--sw-text);
+	font: inherit;
+	font-size: 16px;
+	line-height: 1.4;
+	box-shadow: none;
+}
+
+.sw-root textarea.sw-input,
+.sw-backdrop textarea.sw-input {
+	resize: vertical;
+}
+
+.sw-input:focus {
+	border-color: var(--sw-accent);
+	outline: 3px solid color-mix(in srgb, var(--sw-accent) 18%, transparent);
+	outline-offset: 0;
+}
+
+/* States */
+.sw-loading {
+	display: grid;
+	place-items: center;
+	padding: 48px 0;
+}
+
+.sw-spinner {
+	width: 30px;
+	height: 30px;
+	border: 3px solid var(--sw-line);
+	border-top-color: var(--sw-accent);
+	border-radius: 50%;
+	animation: sw-spin 0.8s linear infinite;
+}
+
+@keyframes sw-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.sw-error {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 12px 14px;
+	border-radius: 10px;
+	background: var(--sw-red-soft);
+	color: #8a1c13;
+	font-size: 15px;
+}
+
+.sw-empty {
+	padding: 32px 16px;
+	color: var(--sw-muted);
+	text-align: center;
+}
+
+/* Dialog */
+.sw-dialog-open {
+	overflow: hidden;
+}
+
+.sw-backdrop {
+	position: fixed;
+	z-index: 100000;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	padding: 16px;
+	background: rgba(15, 23, 42, 0.5);
+}
+
+.sw-dialog {
+	display: flex;
+	flex-direction: column;
+	width: min(520px, 100%);
+	max-height: calc(100vh - 32px);
+	overflow: hidden;
+	border-radius: 16px;
+	background: #fff;
+	box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+}
+
+.sw-dialog--wide {
+	width: min(680px, 100%);
+}
+
+.sw-dialog__header,
+.sw-dialog__footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 14px 20px;
+}
+
+.sw-dialog__header {
+	border-bottom: 1px solid var(--sw-line);
+}
+
+.sw-dialog__header .sw-icon-button {
+	border: 0;
+}
+
+.sw-dialog__title {
+	margin: 0;
+	font-size: 18px;
+}
+
+.sw-dialog__body {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	overflow-y: auto;
+	padding: 20px;
+}
+
+.sw-dialog__footer {
+	justify-content: flex-end;
+	border-top: 1px solid var(--sw-line);
+}
+
+.sw-toast {
+	position: fixed;
+	z-index: 100001;
+	right: 20px;
+	bottom: 20px;
+	padding: 12px 16px;
+	border-radius: 10px;
+	background: var(--sw-text, #0f172a);
+	color: #fff;
+	font-weight: 600;
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+}
+
+.sw-toast--error {
+	background: #b91c1c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sw-root *,
+	.sw-backdrop * {
+		transition: none !important;
+		animation-duration: 0.01ms !important;
+	}
+}
