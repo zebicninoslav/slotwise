@@ -6,6 +6,7 @@ import { Button, Field, Spinner, ErrorBox } from '../shared/ui';
 import { PageHead, Toggle } from './common';
 import { WeekEditor, TimeOff } from './Hours';
 import Emails from './Emails';
+import Integrations from './Integrations';
 
 const TABS = () => [
 	[ 'general', __( 'General', 'slotwise' ) ],
@@ -13,6 +14,7 @@ const TABS = () => [
 	[ 'form', __( 'Booking form', 'slotwise' ) ],
 	[ 'customers', __( 'Changes & reminders', 'slotwise' ) ],
 	[ 'emails', __( 'Emails', 'slotwise' ) ],
+	[ 'integrations', __( 'Integrations', 'slotwise' ) ],
 	[ 'places', __( 'Categories & locations', 'slotwise' ) ],
 	[ 'embed', __( 'Booking page', 'slotwise' ) ],
 ];
@@ -34,6 +36,7 @@ export default function Settings( { tab: t, ctx } ) {
 			{ tab === 'form' && <FormFields ctx={ ctx } /> }
 			{ tab === 'customers' && <SelfService ctx={ ctx } /> }
 			{ tab === 'emails' && <Emails ctx={ ctx } /> }
+			{ tab === 'integrations' && <Integrations ctx={ ctx } /> }
 			{ tab === 'places' && (
 				<div className="sw-two-col">
 					<Terms table="categories" title={ __( 'Categories', 'slotwise' ) } hint={ __( 'Group services into tabs on the booking page.', 'slotwise' ) } ctx={ ctx } />

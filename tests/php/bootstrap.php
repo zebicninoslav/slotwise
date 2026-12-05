@@ -113,16 +113,34 @@ function get_bloginfo( $k ) { return 'Studio'; }
 function wp_specialchars_decode( $s ) { return $s; }
 function date_i18n( $f, $t ) { return gmdate( 'Y-m-d', $t ); }
 function number_format_i18n( $n, $d ) { return number_format( $n, $d ); }
-function add_query_arg( ...$a ) { if ( is_array( $a[0] ) ) { $args = $a[0]; $url = $a[1]; } else { $args = array( $a[0] => $a[1] ); $url = $a[2]; } return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query( $args ); }
+function add_query_arg( ...$a ) { if ( is_array( $a[0] ) ) { $args = $a[0]; $url = $a[1]; } else { $args = array( $a[0] => $a[1] ); $url = $a[2]; } $pairs = array(); foreach ( $args as $k => $v ) { $pairs[] = $k . '=' . $v; } return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . implode( '&', $pairs ); } // Like WordPress: values are not encoded.
 function get_permalink( $id ) { return 'https://example.test/book/'; }
 function home_url( $p = '' ) { return 'https://example.test' . $p; }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
+// HTTP: tests set $GLOBALS['sw_http'] = fn( $method, $url, $args ) => [ code, body ] and read $GLOBALS['sw_requests'].
+function sw_http( $method, $url, $args ) {
+	$GLOBALS['sw_requests'][] = array( 'method' => $method, 'url' => $url, 'args' => $args );
+	$r = isset( $GLOBALS['sw_http'] ) ? call_user_func( $GLOBALS['sw_http'], $method, $url, $args ) : array( 200, '{}' );
+	return $r instanceof WP_Error ? $r : array( 'response' => array( 'code' => $r[0] ), 'body' => $r[1] );
+}
+function wp_remote_post( $url, $args = array() ) { return sw_http( 'POST', $url, $args ); }
+function wp_remote_request( $url, $args = array() ) { return sw_http( $args['method'] ?? 'GET', $url, $args ); }
+function wp_remote_retrieve_response_code( $r ) { return $r['response']['code']; }
+function wp_remote_retrieve_body( $r ) { return $r['body']; }
+function wp_schedule_single_event( $t, $hook, $args = array() ) { $GLOBALS['sw_cron'][] = array( $t, $hook, $args ); return true; }
+function sw_run_cron() { $n = 0; while ( ! empty( $GLOBALS['sw_cron'] ) ) { $e = array_shift( $GLOBALS['sw_cron'] ); if ( $e[0] > time() + 5 ) { $GLOBALS['sw_later'][] = $e; continue; } do_action( $e[1], ...$e[2] ); ++$n; } return $n; }
+function wp_create_nonce( $a ) { return substr( md5( 'nonce' . $a ), 0, 10 ); }
+function wp_verify_nonce( $n, $a ) { return hash_equals( wp_create_nonce( $a ), (string) $n ) ? 1 : false; }
+function wp_timezone_string() { return 'Europe/Belgrade'; }
+function wp_parse_url( $u, $c = -1 ) { return parse_url( $u, $c ); }
+function delete_option( $k ) { unset( $GLOBALS['sw_options'][ $k ] ); return true; }
+if ( ! defined( 'SLOTWISE_VERSION' ) ) { define( 'SLOTWISE_VERSION', 'test' ); }
 function get_user_by( $f, $v ) { return false; }
 function esc_url_raw( $u ) { return (string) $u; }
 function wp_get_current_user() { return $GLOBALS['sw_user'] ?? (object) array( 'ID' => 0, 'user_email' => '' ); }
 function get_locale() { return 'en_US'; }
 function get_post( $id ) { return null; }
-function apply_filters( $h, $v ) { if ( 'slotwise_quote' === $h && isset( $GLOBALS['sw_price_filter'] ) ) { return call_user_func( $GLOBALS['sw_price_filter'], $v ); } return $v; }
+function apply_filters( $h, $v, ...$more ) { if ( 'slotwise_quote' === $h && isset( $GLOBALS['sw_price_filter'] ) ) { $v = call_user_func( $GLOBALS['sw_price_filter'], $v ); } $list = $GLOBALS['sw_hooks'][ $h ] ?? array(); ksort( $list ); foreach ( $list as $cbs ) { foreach ( $cbs as $cb ) { $v = call_user_func( $cb, $v, ...$more ); } } return $v; }
 function add_filter( $h, $cb, $p = 10, $n = 1 ) { add_action( $h, $cb, $p, $n ); }
 function add_action( $h, $cb, $p = 10, $n = 1 ) { $GLOBALS['sw_hooks'][ $h ][ $p ][] = $cb; }
 function do_action( $h, ...$args ) { $list = $GLOBALS['sw_hooks'][ $h ] ?? array(); ksort( $list ); foreach ( $list as $cbs ) { foreach ( $cbs as $cb ) { call_user_func_array( $cb, $args ); } } }
@@ -145,13 +163,15 @@ class WP_REST_Request implements ArrayAccess {
 	public function offsetUnset( $o ): void { unset( $this->p[ $o ] ); }
 }
 
-foreach ( array( 'db', 'install', 'settings', 'catalog', 'schedule', 'availability', 'pricing', 'bookings', 'payments', 'templates', 'notify', 'account', 'waitlist', 'reminders', 'rest', 'rest-admin', 'frontend', 'admin' ) as $part ) {
+foreach ( array( 'db', 'install', 'settings', 'catalog', 'schedule', 'availability', 'pricing', 'bookings', 'payments', 'templates', 'notify', 'account', 'waitlist', 'reminders', 'feeds', 'webhooks', 'google', 'rest', 'rest-admin', 'frontend', 'admin' ) as $part ) {
 	require SLOTWISE_DIR . "includes/class-sw-$part.php";
 }
 SW_Install::create_tables();
 SW_Notify::init();
 SW_Payments::init();
 SW_Waitlist::init();
+SW_Webhooks::init();
+SW_Google::init();
 
 function sw_check( $cond, $msg ) {
 	echo ( $cond ? 'ok   ' : 'FAIL ' ) . $msg . "\n";

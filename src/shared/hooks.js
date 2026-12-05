@@ -37,5 +37,6 @@ export function useResource( path, query ) {
 	useEffect( () => {
 		load();
 	}, [ load ] );
-	return { ...state, reload: load };
+	const setData = useCallback( ( data ) => setState( ( s ) => ( { ...s, data } ) ), [] );
+	return { ...state, reload: load, setData };
 }

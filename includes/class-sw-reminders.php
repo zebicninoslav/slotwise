@@ -28,6 +28,7 @@ class SW_Reminders {
 			$count += self::follow_ups( (int) $s['followUpHours'] );
 		}
 		SW_Waitlist::sweep();
+		SW_Google::refresh_busy();
 		return $count;
 	}
 

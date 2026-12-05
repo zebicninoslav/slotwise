@@ -238,6 +238,8 @@ class SW_Install {
 				order_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				reschedules smallint(5) unsigned NOT NULL DEFAULT 0,
 				cancel_reason varchar(255) NOT NULL DEFAULT '',
+				gcal_event varchar(255) NOT NULL DEFAULT '',
+				gcal_key varchar(255) NOT NULL DEFAULT '',
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id),

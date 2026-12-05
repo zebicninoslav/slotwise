@@ -46,6 +46,15 @@ class SW_Rest_Admin {
 			'/admin/emails/(?P<key>[a-z_]+)/test'   => array( 'POST' => 'test_email' ),
 			'/admin/messages'                       => array( 'GET' => 'messages' ),
 			'/admin/waitlist'                       => array( 'GET' => 'waitlist' ),
+			'/admin/integrations'                   => array( 'GET' => 'integrations' ),
+			'/admin/feeds/reset'                    => array( 'POST' => 'reset_feed' ),
+			'/admin/webhooks'                       => array( 'PUT' => 'save_webhooks' ),
+			'/admin/webhooks/(?P<id>wh_[a-z0-9]+)/test' => array( 'POST' => 'test_webhook' ),
+			'/admin/google'                         => array( 'PUT' => 'save_google' ),
+			'/admin/google/sync'                    => array( 'POST' => 'sync_google' ),
+			'/admin/google/(?P<key>business|staff-\d+)' => array( 'PUT' => 'update_google', 'DELETE' => 'disconnect_google' ),
+			'/admin/google/(?P<key>business|staff-\d+)/calendars' => array( 'GET' => 'google_calendars' ),
+			'/admin/export/(?P<what>bookings|customers)' => array( 'GET' => 'export' ),
 			'/admin/waitlist/(?P<id>\d+)'          => array( 'DELETE' => 'remove_waitlist' ),
 			'/admin/waitlist/(?P<id>\d+)/notify'   => array( 'POST' => 'notify_waitlist' ),
 			'/admin/business-hours'                 => array( 'GET' => 'business_hours', 'PUT' => 'save_business_hours' ),
@@ -740,7 +749,7 @@ class SW_Rest_Admin {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function save_email( $r ) {
-		return self::out( SW_Templates::save( (string) $r['key'], array_intersect_key( $r->get_params(), array_flip( array( 'subject', 'body', 'enabled' ) ) ) ) );
+		return self::out( SW_Templates::save( str_replace( '-', ':', (string) $r['key'] ), array_intersect_key( $r->get_params(), array_flip( array( 'subject', 'body', 'enabled' ) ) ) ) );
 	}
 
 	/**
@@ -750,7 +759,7 @@ class SW_Rest_Admin {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function reset_email( $r ) {
-		return self::out( SW_Templates::reset( (string) $r['key'] ) );
+		return self::out( SW_Templates::reset( str_replace( '-', ':', (string) $r['key'] ) ) );
 	}
 
 	/**
@@ -761,7 +770,7 @@ class SW_Rest_Admin {
 	 * @return array|WP_Error [ subject, html ]
 	 */
 	private static function render_email( $r ) {
-		$tpl = SW_Templates::get( (string) $r['key'] );
+		$tpl = SW_Templates::get( str_replace( '-', ':', (string) $r['key'] ) );
 		if ( ! $tpl ) {
 			return SW_Catalog::not_found();
 		}
@@ -881,5 +890,140 @@ class SW_Rest_Admin {
 	public static function notify_waitlist( $r ) {
 		$row = SW_DB::find( 'waitlist', (int) $r['id'] );
 		return self::out( $row ? SW_Waitlist::format( SW_Waitlist::notify( $row ) ) : null );
+	}
+
+	// ------------------------------------------------------------------
+	// Integrations
+	// ------------------------------------------------------------------
+
+	/**
+	 * GET /admin/integrations: feeds, webhooks and Google Calendar.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function integrations() {
+		return rest_ensure_response(
+			array(
+				'feeds'    => SW_Feeds::all(),
+				'webhooks' => SW_Webhooks::all(),
+				'events'   => SW_Webhooks::events(),
+				'log'      => array_slice( SW_Webhooks::log(), 0, 20 ),
+				'google'   => SW_Google::status(),
+			)
+		);
+	}
+
+	/**
+	 * POST /admin/feeds/reset { scope }: a new secret link.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function reset_feed( $r ) {
+		$scope = (string) $r['scope'];
+		if ( ! in_array( $scope, array_column( SW_Feeds::all(), 'scope' ), true ) ) {
+			return SW_Catalog::not_found();
+		}
+		SW_Feeds::reset( $scope );
+		return rest_ensure_response( SW_Feeds::all() );
+	}
+
+	/**
+	 * PUT /admin/webhooks { webhooks }.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function save_webhooks( $r ) {
+		return self::out( SW_Webhooks::save( (array) $r['webhooks'] ) );
+	}
+
+	/**
+	 * POST /admin/webhooks/{id}/test.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function test_webhook( $r ) {
+		return self::out( SW_Webhooks::test( (string) $r['id'] ) );
+	}
+
+	/**
+	 * PUT /admin/google { clientId, clientSecret }.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function save_google( $r ) {
+		return self::out( SW_Google::save_client( $r->get_params() ) );
+	}
+
+	/**
+	 * PUT /admin/google/{key} { calendar, calendarName, blockBusy }.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function update_google( $r ) {
+		$out = SW_Google::update( str_replace( '-', ':', (string) $r['key'] ), $r->get_params() );
+		if ( ! is_wp_error( $out ) ) {
+			SW_Google::backfill( str_replace( '-', ':', (string) $r['key'] ) );
+		}
+		return self::out( $out );
+	}
+
+	/**
+	 * DELETE /admin/google/{key}.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response
+	 */
+	public static function disconnect_google( $r ) {
+		return rest_ensure_response( SW_Google::disconnect( str_replace( '-', ':', (string) $r['key'] ) ) );
+	}
+
+	/**
+	 * GET /admin/google/{key}/calendars.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function google_calendars( $r ) {
+		return self::out( SW_Google::calendars( str_replace( '-', ':', (string) $r['key'] ) ) );
+	}
+
+	/**
+	 * POST /admin/google/sync: read busy times now and add upcoming bookings
+	 * that are not in Google yet.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function sync_google() {
+		$read   = SW_Google::refresh_busy();
+		$pushed = SW_Google::backfill();
+		return rest_ensure_response(
+			array(
+				'calendars' => $read,
+				'pushed'    => $pushed,
+				'google'    => SW_Google::status(),
+			)
+		);
+	}
+
+	/**
+	 * GET /admin/export/bookings?from&to&status&service | /admin/export/customers.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response
+	 */
+	public static function export( $r ) {
+		$what = (string) $r['what'];
+		$csv  = 'customers' === $what ? SW_Feeds::customers_csv() : SW_Feeds::bookings_csv( $r->get_params() );
+		return rest_ensure_response(
+			array(
+				'filename' => 'slotwise-' . $what . '-' . SW_DB::today() . '.csv',
+				'csv'      => $csv,
+			)
+		);
 	}
 }

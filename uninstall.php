@@ -22,7 +22,7 @@ foreach ( array( 'slotwise_page_id', 'slotwise_account_page_id' ) as $slotwise_o
 		wp_delete_post( $slotwise_page, true );
 	}
 }
-foreach ( array( 'slotwise_settings', 'slotwise_db_version', 'slotwise_page_id', 'slotwise_account_page_id', 'slotwise_emails' ) as $slotwise_option ) {
+foreach ( array( 'slotwise_settings', 'slotwise_db_version', 'slotwise_page_id', 'slotwise_account_page_id', 'slotwise_emails', 'slotwise_feeds', 'slotwise_webhooks', 'slotwise_webhook_log', 'slotwise_google', 'slotwise_google_busy' ) as $slotwise_option ) {
 	delete_option( $slotwise_option );
 }
 wp_clear_scheduled_hook( 'slotwise_release_holds' );

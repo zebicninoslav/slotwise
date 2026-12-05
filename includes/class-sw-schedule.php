@@ -107,8 +107,13 @@ class SW_Schedule {
 			fn( $r ) => array( SW_DB::minutes( $r[0] ), '24:00' === $r[1] ? 1440 : SW_DB::minutes( $r[1] ) ),
 			$week[ SW_DB::weekday( $date ) ] ?? array()
 		);
-		foreach ( self::off_on( $staff_id, $service_id, $date ) as $off ) {
-			$day = self::subtract( $day, $off[0], $off[1] );
+		$off = self::off_on( $staff_id, $service_id, $date );
+		if ( $staff_id ) {
+			// Busy times from outside, such as the person's Google Calendar.
+			$off = (array) apply_filters( 'slotwise_staff_busy', $off, (int) $staff_id, $date );
+		}
+		foreach ( $off as $p ) {
+			$day = self::subtract( $day, $p[0], $p[1] );
 		}
 		return $day;
 	}

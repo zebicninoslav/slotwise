@@ -3,7 +3,7 @@
  * Plugin Name:       Slotwise
  * Plugin URI:        https://github.com/zebicninoslav/slotwise
  * Description:       One booking system for appointments with staff, events with seats and rentals by the night or day. Schedules, breaks, time off, buffers, custom booking forms and a full admin calendar.
- * Version:           0.3.0
+ * Version:           0.4.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            Ninoslav Zebic
@@ -17,13 +17,13 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SLOTWISE_VERSION', '0.3.0' );
-define( 'SLOTWISE_DB_VERSION', '3' );
+define( 'SLOTWISE_VERSION', '0.4.0' );
+define( 'SLOTWISE_DB_VERSION', '4' );
 define( 'SLOTWISE_FILE', __FILE__ );
 define( 'SLOTWISE_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SLOTWISE_URL', plugin_dir_url( __FILE__ ) );
 
-foreach ( array( 'db', 'install', 'settings', 'catalog', 'schedule', 'availability', 'pricing', 'bookings', 'payments', 'templates', 'notify', 'account', 'waitlist', 'reminders', 'rest', 'rest-admin', 'frontend', 'admin' ) as $slotwise_part ) {
+foreach ( array( 'db', 'install', 'settings', 'catalog', 'schedule', 'availability', 'pricing', 'bookings', 'payments', 'templates', 'notify', 'account', 'waitlist', 'reminders', 'feeds', 'webhooks', 'google', 'rest', 'rest-admin', 'frontend', 'admin' ) as $slotwise_part ) {
 	require_once SLOTWISE_DIR . 'includes/class-sw-' . $slotwise_part . '.php';
 }
 
@@ -40,6 +40,9 @@ add_action( 'rest_api_init', array( 'SW_Rest_Admin', 'register' ) );
 SW_Notify::init();
 SW_Payments::init();
 SW_Waitlist::init();
+SW_Webhooks::init();
+SW_Google::init();
+add_action( 'template_redirect', array( 'SW_Feeds', 'serve' ) );
 
 if ( is_admin() ) {
 	SW_Admin::init();
