@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class SW_DB {
 
-	const TABLES = array( 'services', 'categories', 'locations', 'staff', 'service_staff', 'schedules', 'time_off', 'sessions', 'customers', 'bookings', 'coupons', 'price_rules' );
+	const TABLES = array( 'services', 'categories', 'locations', 'staff', 'service_staff', 'schedules', 'time_off', 'sessions', 'customers', 'bookings', 'coupons', 'price_rules', 'messages', 'waitlist' );
 
 	/**
 	 * Fixed "now" (Y-m-d H:i:s, site time) for tests; empty for the real clock.
@@ -69,6 +69,19 @@ class SW_DB {
 		global $wpdb;
 		$sql = self::expand( $sql );
 		return $wpdb->get_var( $args ? $wpdb->prepare( $sql, $args ) : $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	}
+
+	/**
+	 * Runs a change (UPDATE, DELETE) and returns the rows affected.
+	 *
+	 * @param string $sql  SQL.
+	 * @param array  $args Values.
+	 * @return int
+	 */
+	public static function exec( $sql, array $args = array() ) {
+		global $wpdb;
+		$sql = self::expand( $sql );
+		return (int) $wpdb->query( $args ? $wpdb->prepare( $sql, $args ) : $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**

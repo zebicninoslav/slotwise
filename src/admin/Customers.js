@@ -43,7 +43,7 @@ export default function Customers() {
 											<strong>{ c.name }</strong>
 										</td>
 										<td>
-											<span className="sw-block">{ c.email }</span>
+											<span className="sw-sub">{ c.email }</span>
 											<span className="sw-muted">{ c.phone }</span>
 										</td>
 										<td className="sw-num">{ c.bookings }</td>

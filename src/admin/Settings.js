@@ -5,11 +5,14 @@ import { get, post, put, del, errorMessage } from '../shared/api';
 import { Button, Field, Spinner, ErrorBox } from '../shared/ui';
 import { PageHead, Toggle } from './common';
 import { WeekEditor, TimeOff } from './Hours';
+import Emails from './Emails';
 
 const TABS = () => [
 	[ 'general', __( 'General', 'slotwise' ) ],
 	[ 'hours', __( 'Hours & holidays', 'slotwise' ) ],
 	[ 'form', __( 'Booking form', 'slotwise' ) ],
+	[ 'customers', __( 'Changes & reminders', 'slotwise' ) ],
+	[ 'emails', __( 'Emails', 'slotwise' ) ],
 	[ 'places', __( 'Categories & locations', 'slotwise' ) ],
 	[ 'embed', __( 'Booking page', 'slotwise' ) ],
 ];
@@ -29,6 +32,8 @@ export default function Settings( { tab: t, ctx } ) {
 			{ tab === 'general' && <General ctx={ ctx } /> }
 			{ tab === 'hours' && <Hours ctx={ ctx } /> }
 			{ tab === 'form' && <FormFields ctx={ ctx } /> }
+			{ tab === 'customers' && <SelfService ctx={ ctx } /> }
+			{ tab === 'emails' && <Emails ctx={ ctx } /> }
 			{ tab === 'places' && (
 				<div className="sw-two-col">
 					<Terms table="categories" title={ __( 'Categories', 'slotwise' ) } hint={ __( 'Group services into tabs on the booking page.', 'slotwise' ) } ctx={ ctx } />
@@ -175,6 +180,102 @@ function General( { ctx } ) {
 				<h3 className="sw-card__title">{ __( 'Emails', 'slotwise' ) }</h3>
 				<Toggle checked={ s.emailsEnabled } onChange={ ( v ) => set( { emailsEnabled: v } ) } label={ __( 'Send booking emails', 'slotwise' ) } hint={ __( 'Confirmations, changes and cancellations to customers; new bookings to you and the staff member.', 'slotwise' ) } />
 				<Field label={ __( 'Send new bookings to', 'slotwise' ) } hint={ __( 'Empty uses the site admin email.', 'slotwise' ) }>{ ( id ) => <input id={ id } className="sw-input" type="email" value={ s.notifyEmail } onChange={ ( e ) => set( { notifyEmail: e.target.value } ) } /> }</Field>
+			</section>
+			<div>
+				<Button type="submit" busy={ busy }>
+					{ __( 'Save settings', 'slotwise' ) }
+				</Button>
+			</div>
+		</form>
+	);
+}
+
+/** Hours as a number with a suffix, 0 meaning "off" where allowed. */
+function HoursField( { label, hint, value, onChange, max = 720 } ) {
+	return (
+		<Field label={ label } hint={ hint }>
+			{ ( id ) => (
+				<span className="sw-number">
+					<input id={ id } className="sw-input" type="number" min="0" max={ max } value={ value } onChange={ ( e ) => onChange( Number( e.target.value ) ) } />
+					<span className="sw-number__suffix">{ __( 'hours', 'slotwise' ) }</span>
+				</span>
+			) }
+		</Field>
+	);
+}
+
+function SelfService( { ctx } ) {
+	const { data, error, s, setS, busy, save } = useSettings( ctx );
+	if ( error ) {
+		return <ErrorBox message={ error } />;
+	}
+	if ( ! s ) {
+		return <Spinner />;
+	}
+	const set = ( patch ) => setS( { ...s, ...patch } );
+	return (
+		<form
+			className="sw-stack"
+			onSubmit={ ( e ) => {
+				e.preventDefault();
+				save();
+			} }
+		>
+			<section className="sw-card sw-form-card">
+				<h3 className="sw-card__title">{ __( 'Customers change their own bookings', 'slotwise' ) }</h3>
+				<p className="sw-muted">
+					{ __( 'From the link in their emails or the My bookings page. You get an email for every change.', 'slotwise' ) }{ ' ' }
+					{ data && data.accountPage && (
+						<a href={ data.accountPage } target="_blank" rel="noreferrer">
+							{ __( 'Open My bookings', 'slotwise' ) } ↗
+						</a>
+					) }
+				</p>
+				<Toggle checked={ s.customerCancel } onChange={ ( v ) => set( { customerCancel: v } ) } label={ __( 'Customers can cancel online', 'slotwise' ) } />
+				{ s.customerCancel && (
+					<div className="sw-form-grid">
+						<HoursField label={ __( 'Until', 'slotwise' ) } hint={ __( 'Hours before the start. 0 = until it starts.', 'slotwise' ) } max={ 2160 } value={ s.cancelHours } onChange={ ( v ) => set( { cancelHours: v } ) } />
+					</div>
+				) }
+				<Toggle checked={ s.customerReschedule } onChange={ ( v ) => set( { customerReschedule: v } ) } label={ __( 'Customers can move a booking to another time', 'slotwise' ) } hint={ __( 'Same service, guests and extras. The new time follows your normal booking rules and the price is worked out again.', 'slotwise' ) } />
+				{ s.customerReschedule && (
+					<div className="sw-form-grid">
+						<HoursField label={ __( 'Until', 'slotwise' ) } hint={ __( 'Hours before the start.', 'slotwise' ) } max={ 2160 } value={ s.rescheduleHours } onChange={ ( v ) => set( { rescheduleHours: v } ) } />
+						<Field label={ __( 'How many times', 'slotwise' ) }>
+							{ ( id ) => (
+								<select id={ id } className="sw-input" value={ s.rescheduleLimit } onChange={ ( e ) => set( { rescheduleLimit: Number( e.target.value ) } ) }>
+									<option value={ 0 }>{ __( 'No limit', 'slotwise' ) }</option>
+									{ [ 1, 2, 3, 5 ].map( ( n ) => (
+										<option key={ n } value={ n }>
+											{ sprintf( __( 'Up to %d', 'slotwise' ), n ) }
+										</option>
+									) ) }
+								</select>
+							) }
+						</Field>
+					</div>
+				) }
+			</section>
+			<section className="sw-card sw-form-card">
+				<h3 className="sw-card__title">{ __( 'Reminders', 'slotwise' ) }</h3>
+				<p className="sw-muted">{ __( 'Emails to customers with a confirmed booking. Set 0 to switch one off. You can change the wording under Emails.', 'slotwise' ) }</p>
+				<div className="sw-form-grid">
+					<HoursField label={ __( 'Reminder', 'slotwise' ) } hint={ __( 'Hours before the start.', 'slotwise' ) } value={ s.reminderHours } onChange={ ( v ) => set( { reminderHours: v } ) } />
+					<HoursField label={ __( 'Second reminder', 'slotwise' ) } hint={ __( 'For example 2 hours before.', 'slotwise' ) } value={ s.reminder2Hours } onChange={ ( v ) => set( { reminder2Hours: v } ) } />
+					<HoursField label={ __( 'Thank-you email', 'slotwise' ) } hint={ __( 'Hours after the end.', 'slotwise' ) } value={ s.followUpHours } onChange={ ( v ) => set( { followUpHours: v } ) } />
+					<Field label={ __( 'Review link', 'slotwise' ) } hint={ __( 'Optional, added to the thank-you email: Google, Facebook, TripAdvisor…', 'slotwise' ) }>
+						{ ( id ) => <input id={ id } className="sw-input" type="url" placeholder="https://" value={ s.reviewUrl } onChange={ ( e ) => set( { reviewUrl: e.target.value } ) } /> }
+					</Field>
+				</div>
+			</section>
+			<section className="sw-card sw-form-card">
+				<h3 className="sw-card__title">{ __( 'Waiting list', 'slotwise' ) }</h3>
+				<Toggle
+					checked={ s.waitlist }
+					onChange={ ( v ) => set( { waitlist: v } ) }
+					label={ __( 'Customers can join a waiting list for full dates', 'slotwise' ) }
+					hint={ __( 'When a place frees up, everyone waiting gets an email and the first to book gets it.', 'slotwise' ) }
+				/>
 			</section>
 			<div>
 				<Button type="submit" busy={ busy }>
@@ -396,6 +497,7 @@ function Embed( { ctx } ) {
 		[ '[slotwise category="1"]', __( 'One category', 'slotwise' ) ],
 		[ '[slotwise service="3"]', __( 'One service, starting at the calendar', 'slotwise' ) ],
 		[ '[slotwise staff="2"]', __( 'One staff member', 'slotwise' ) ],
+		[ '[slotwise_account]', __( 'The customer’s own bookings (My bookings page)', 'slotwise' ) ],
 	];
 	return (
 		<section className="sw-card sw-form-card">

@@ -40,6 +40,14 @@ class SW_Rest_Admin {
 			'/admin/price-rules/(?P<id>\d+)'        => array( 'PUT' => 'save_rule', 'DELETE' => 'delete_rule' ),
 			'/admin/quote'                          => array( 'POST' => 'quote' ),
 			'/admin/settings'                       => array( 'GET' => 'settings', 'PUT' => 'save_settings' ),
+			'/admin/emails'                         => array( 'GET' => 'emails' ),
+			'/admin/emails/(?P<key>[a-z_]+)'        => array( 'PUT' => 'save_email', 'DELETE' => 'reset_email' ),
+			'/admin/emails/(?P<key>[a-z_]+)/preview' => array( 'POST' => 'preview_email' ),
+			'/admin/emails/(?P<key>[a-z_]+)/test'   => array( 'POST' => 'test_email' ),
+			'/admin/messages'                       => array( 'GET' => 'messages' ),
+			'/admin/waitlist'                       => array( 'GET' => 'waitlist' ),
+			'/admin/waitlist/(?P<id>\d+)'          => array( 'DELETE' => 'remove_waitlist' ),
+			'/admin/waitlist/(?P<id>\d+)/notify'   => array( 'POST' => 'notify_waitlist' ),
 			'/admin/business-hours'                 => array( 'GET' => 'business_hours', 'PUT' => 'save_business_hours' ),
 		);
 		foreach ( $routes as $path => $methods ) {
@@ -203,7 +211,23 @@ class SW_Rest_Admin {
 	 */
 	public static function booking( $r ) {
 		$row = SW_DB::find( 'bookings', (int) $r['id'] );
-		return self::out( $row ? SW_Bookings::format( $row ) : null );
+		if ( ! $row ) {
+			return self::out( null );
+		}
+		return self::out( self::full( $row ) );
+	}
+
+	/**
+	 * A booking for the drawer: details, email history and the customer's link.
+	 *
+	 * @param array $row Row.
+	 * @return array
+	 */
+	private static function full( array $row ) {
+		$out             = SW_Bookings::format( $row );
+		$out['messages'] = SW_Notify::history( (int) $row['id'], 50 );
+		$out['link']     = SW_Frontend::booking_url( $row );
+		return $out;
 	}
 
 	/**
@@ -214,7 +238,7 @@ class SW_Rest_Admin {
 	 */
 	public static function add_booking( $r ) {
 		$row = SW_Bookings::create( $r->get_params(), true );
-		return self::out( is_wp_error( $row ) ? $row : SW_Bookings::format( $row ), 201 );
+		return self::out( is_wp_error( $row ) ? $row : self::full( $row ), 201 );
 	}
 
 	/**
@@ -227,7 +251,7 @@ class SW_Rest_Admin {
 		$in = $r->get_params();
 		unset( $in['id'] );
 		$row = SW_Bookings::update( (int) $r['id'], $in );
-		return self::out( is_wp_error( $row ) ? $row : SW_Bookings::format( $row ) );
+		return self::out( is_wp_error( $row ) ? $row : self::full( $row ) );
 	}
 
 	/**
@@ -550,7 +574,7 @@ class SW_Rest_Admin {
 	public static function record_payment( $r ) {
 		$method = in_array( $r['method'], array( 'on_site', 'manual' ), true ) ? $r['method'] : 'on_site';
 		$row    = SW_Payments::record( (int) $r['id'], (float) $r['amount'], $method );
-		return self::out( is_wp_error( $row ) ? $row : SW_Bookings::format( $row ) );
+		return self::out( is_wp_error( $row ) ? $row : self::full( $row ) );
 	}
 
 	/**
@@ -649,6 +673,7 @@ class SW_Rest_Admin {
 				'bookingPage'    => SW_Frontend::page_url(),
 				'siteName'       => get_bloginfo( 'name' ),
 				'hasWooCommerce' => SW_Payments::has_woocommerce(),
+				'accountPage'    => SW_Frontend::account_page_url(),
 			)
 		);
 	}
@@ -687,5 +712,174 @@ class SW_Rest_Admin {
 	public static function save_business_hours( $r ) {
 		$saved = SW_Schedule::save_week( 'business', 0, (array) $r['week'] );
 		return is_wp_error( $saved ) ? $saved : self::business_hours();
+	}
+
+	// ------------------------------------------------------------------
+	// Emails
+	// ------------------------------------------------------------------
+
+	/**
+	 * GET /admin/emails: templates and the placeholders they can use.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function emails() {
+		return rest_ensure_response(
+			array(
+				'templates'    => array_values( SW_Templates::all() ),
+				'placeholders' => SW_Templates::placeholders(),
+				'sendTo'       => SW_Notify::business_email(),
+			)
+		);
+	}
+
+	/**
+	 * PUT /admin/emails/{key}.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function save_email( $r ) {
+		return self::out( SW_Templates::save( (string) $r['key'], array_intersect_key( $r->get_params(), array_flip( array( 'subject', 'body', 'enabled' ) ) ) ) );
+	}
+
+	/**
+	 * DELETE /admin/emails/{key}: back to the default wording.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function reset_email( $r ) {
+		return self::out( SW_Templates::reset( (string) $r['key'] ) );
+	}
+
+	/**
+	 * Subject and HTML of a (possibly unsaved) template, filled with the
+	 * latest booking or sample values.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return array|WP_Error [ subject, html ]
+	 */
+	private static function render_email( $r ) {
+		$tpl = SW_Templates::get( (string) $r['key'] );
+		if ( ! $tpl ) {
+			return SW_Catalog::not_found();
+		}
+		$subject = isset( $r['subject'] ) && '' !== trim( (string) $r['subject'] ) ? sanitize_text_field( (string) $r['subject'] ) : $tpl['subject'];
+		$body    = isset( $r['body'] ) && '' !== trim( (string) $r['body'] ) ? sanitize_textarea_field( (string) $r['body'] ) : $tpl['body'];
+		$latest  = SW_DB::rows( "SELECT * FROM {bookings} WHERE customer_id > 0 ORDER BY id DESC LIMIT 1" );
+		$link    = SW_Frontend::page_url();
+		if ( $latest ) {
+			$row  = $latest[0];
+			$vars = SW_Notify::vars( SW_Bookings::format( $row ), $row, $tpl['audience'] );
+			$link = 'team' === $tpl['audience'] ? SW_Admin::url( 'bookings/' . $row['id'] ) : SW_Frontend::booking_url( $row );
+		} else {
+			$vars = array(
+				'first_name'    => 'Ana',
+				'customer_name' => 'Ana Jović',
+				'service'       => __( 'Haircut', 'slotwise' ),
+				'date'          => date_i18n( get_option( 'date_format' ), strtotime( SW_DB::add_days( SW_DB::today(), 3 ) ) ),
+				'time'          => '10:00',
+				'ref'           => 'SW-ABC234',
+				'business_name' => SW_Notify::business_name(),
+				'details'       => '',
+			);
+			$vars['when'] = $vars['date'] . ', 10:00–11:00';
+		}
+		$vars += array(
+			'old_when'     => $vars['when'] ?? '',
+			'account_link' => SW_Frontend::account_page_url(),
+		);
+		if ( '' === ( $vars['reason_line'] ?? '' ) ) {
+			$vars['reason_line'] = __( 'Reason:', 'slotwise' ) . ' ' . __( 'Something came up at work.', 'slotwise' );
+		}
+		list( $subject, $html ) = SW_Templates::render( $subject, $body, $vars );
+		return array( $subject, SW_Notify::wrap( $html, $link, $tpl['button'] ) );
+	}
+
+	/**
+	 * POST /admin/emails/{key}/preview { subject, body }.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function preview_email( $r ) {
+		$out = self::render_email( $r );
+		return is_wp_error( $out ) ? $out : rest_ensure_response(
+			array(
+				'subject' => $out[0],
+				'html'    => $out[1],
+			)
+		);
+	}
+
+	/**
+	 * POST /admin/emails/{key}/test: sends the preview to the business email.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function test_email( $r ) {
+		$out = self::render_email( $r );
+		if ( is_wp_error( $out ) ) {
+			return $out;
+		}
+		$to   = SW_Notify::business_email();
+		$sent = (bool) wp_mail( $to, '[' . __( 'Test', 'slotwise' ) . '] ' . $out[0], $out[1], array( 'Content-Type: text/html; charset=UTF-8' ) );
+		return $sent
+			? rest_ensure_response( array( 'sent' => true, 'to' => $to ) )
+			: new WP_Error( 'sw_mail', __( 'WordPress could not send the email. Check your site’s email settings or an SMTP plugin.', 'slotwise' ), array( 'status' => 500 ) );
+	}
+
+	/**
+	 * GET /admin/messages: recently sent emails.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response
+	 */
+	public static function messages( $r ) {
+		return rest_ensure_response( SW_Notify::history( (int) $r['booking'], 200 ) );
+	}
+
+	// ------------------------------------------------------------------
+	// Waiting list
+	// ------------------------------------------------------------------
+
+	/**
+	 * GET /admin/waitlist?status=&service=.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response
+	 */
+	public static function waitlist( $r ) {
+		return rest_ensure_response(
+			SW_Waitlist::query(
+				array(
+					'status'  => (string) ( $r['status'] ?? 'open' ),
+					'service' => (int) $r['service'],
+				)
+			)
+		);
+	}
+
+	/**
+	 * DELETE /admin/waitlist/{id}.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function remove_waitlist( $r ) {
+		return self::out( SW_Waitlist::remove( (int) $r['id'] ) );
+	}
+
+	/**
+	 * POST /admin/waitlist/{id}/notify: tell this person now.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function notify_waitlist( $r ) {
+		$row = SW_DB::find( 'waitlist', (int) $r['id'] );
+		return self::out( $row ? SW_Waitlist::format( SW_Waitlist::notify( $row ) ) : null );
 	}
 }

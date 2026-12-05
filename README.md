@@ -38,6 +38,9 @@ Log in as `admin` / `password`.
 - **Online payment** charges the full amount or only a deposit, with the rest paid on the day. The place is held while the customer pays.
 - **Booking form** asks for name, email and phone, plus any questions you add. Questions can apply to every service or to one.
 - **Confirmation** gives a reference, "Add to Google Calendar", an .ics download and a private link to the booking.
+- **Change or cancel online.** From the link in any email, customers can move a booking with the same calendar they booked with, or cancel it with an optional reason. Your limits apply, for example "until 24 hours before" or "move at most twice". A stay can even shift by a day over its own nights.
+- **My bookings.** A page with upcoming, past and cancelled bookings and waiting lists. There is no password: customers enter their email and get a private link that works for 90 days. Logged-in WordPress users see their bookings straight away.
+- **Waiting list.** Customers can join a list for a sold-out tour, a fully booked day or taken cabin dates. When a place frees up, everyone on the list gets an email with a link that opens the booking page on that date, and the first to book gets it.
 
 ## For the owner
 
@@ -72,19 +75,25 @@ Log in as `admin` / `password`.
 - **Extras and payment per service:** a list of extras and their prices; whether customers pay online or on the spot; and a deposit as a percentage or an amount.
 - **Payments in the booking:** every price line, the deposit, what has been paid (with a link to the WooCommerce order), what is left, and a "Record payment" button for money taken on the spot.
 - **Customers:** everyone who booked, matched by email, with their booking count and history.
-- **Emails** go to customers when a booking is confirmed, received, changed or cancelled, and to you and the staff member when a new booking arrives.
+- **Waiting list:** who waits for what, who has been told a place is free and who booked. You can email someone by hand or remove them.
+- **Emails:** sixteen emails, each with its own wording, which you edit with placeholders (`{first_name}`, `{when}`, `{details}`…). A live preview uses your latest booking, there is a test send to yourself, a reset to default and an on/off switch. Each booking shows its own email history, and a "Sent emails" log shows everything.
+- **Reminders:** one or two reminders before a booking (for example 24 h and 2 h) and a thank-you email after it, with your review link. Each is sent once per booking, and a booking made inside the reminder window doesn't get one.
+- **Changes & reminders settings:** online cancelling and moving on or off, how many hours before, how many moves, reminder times, review link and the waiting list.
 
 ## How it works
 
 | Part | Details |
 | --- | --- |
-| Data | Ten custom tables: services, categories, locations, staff, service–staff links, schedules, time off, event sessions, customers and bookings. Times are stored in the site's time zone. Every query is prepared. |
+| Data | Fourteen custom tables: services, categories, locations, staff, service–staff links, schedules, time off, event sessions, customers, bookings, discount codes, price rules, sent emails and the waiting list. Times are stored in the site's time zone. Every query is prepared. |
 | Availability | For each staff member who does the service, Slotwise takes that day's working periods and removes time off. It then removes existing bookings with their own buffers, plus any event dates that person leads, and lays start times on the service's grid. Group services let bookings share a start time up to the number of places. |
 | Rentals | Each date is a night (or a day) with N units. A stay is possible only if every date it covers has enough free units and is not closed. |
 | Double booking | Every request is checked again right after it is saved, counting only bookings saved before it. If two people take the last place at the same moment, the second one gets a clear "just taken" message and goes back to pick another time. |
 | Pricing | `SW_Pricing::quote()` turns a planned booking into lines: base price, the change from each rule (applied date by date, in order), extras, then the code. It also works out the total, the deposit and what is due now. The same quote is used for the customer's summary, the saved booking and re-pricing when a booking is moved. |
 | Payments | Online payment goes through WooCommerce, so every gateway the shop has works. A booking becomes an order with one fee line for the amount due now. Paying confirms the booking, or leaves it waiting when the service needs approval. A failed or refunded order cancels the booking. Payment on the spot is recorded by staff. |
 | Holds | While a customer pays, the place is held (`hold_until`). An expired hold stops counting immediately, and a five-minute cron job cancels it together with its order. If someone pays after the hold expired, the booking is restored when the place is still free. If it is not, the order is put on hold with a note to refund, so nothing is double-booked. |
+| Customer changes | A move is checked exactly like a new online booking (notice, booking window, hours, seats), leaving out the customer's own place, and is priced again with the same extras and code. Cancelling and moving have their own deadlines, and both email you. |
+| Emails | Templates are stored only where you changed them, so improved default wording still reaches everyone else. Placeholders are filled with escaped text, empty lines disappear, links become clickable. Every email is logged on its booking, which is also how reminders are sent only once. |
+| Background job | Every five minutes: release unpaid holds, send due reminders and thank-yous, close past waiting-list entries and offer places that opened up for any reason (a cancellation, removed time off, more seats). Cancellations and moves also offer the freed place straight away. |
 | API | `slotwise/v1` with public routes for the catalog, availability, slots, booking and viewing your booking with its secret key, and `admin/*` routes (capability `manage_slotwise`) for everything in the admin app. |
 | Spam | Hidden honeypot field and 10 attempts per IP address per 10 minutes. |
 | Front end | Two React apps on WordPress's own React: the booking widget (`[slotwise]` shortcode or the Slotwise block) and the admin app. Both are bundled with esbuild into `build/`, with `*.asset.php` dependency files. |
@@ -101,7 +110,11 @@ includes/
   class-sw-pricing.php       extras, price rules, codes, deposits, quotes
   class-sw-payments.php      WooCommerce orders, holds, recording payments
   class-sw-bookings.php      booking, moving, statuses, customers
-  class-sw-notify.php        emails
+  class-sw-templates.php     editable email wording and placeholders
+  class-sw-notify.php        sending emails and their history
+  class-sw-account.php       customer cancelling and moving, My bookings links
+  class-sw-waitlist.php      waiting lists and offers
+  class-sw-reminders.php     reminders and thank-you emails
   class-sw-rest.php          public API
   class-sw-rest-admin.php    admin API
   class-sw-frontend.php      shortcode, block, booking page
@@ -115,7 +128,7 @@ playground/                  live demo
 ## Install
 
 1. Download the repository as a ZIP and upload it in **Plugins → Add New → Upload**.
-2. Activate it. A **Book online** page is created with the `[slotwise]` shortcode. Monday–Friday 9–17 with a lunch break and Saturday 9–13 are set as starting business hours.
+2. Activate it. A **Book online** page is created with the `[slotwise]` shortcode, and a **My bookings** page with `[slotwise_account]`. Monday–Friday 9–17 with a lunch break and Saturday 9–13 are set as starting business hours.
 3. Open **Slotwise** in wp-admin, adjust your hours, add staff if you have any, and add your first service.
 
 Shortcodes:
@@ -132,6 +145,7 @@ npm install
 npm run build      # or: npm run start (watch)
 php tests/php/test.php
 php tests/php/test-pricing.php
+php tests/php/test-account.php
 ```
 
 The PHP tests create the tables from the plugin's own install SQL in an in-memory SQLite database and run the real code with a fixed clock. They cover the following:
@@ -153,20 +167,30 @@ The PHP tests create the tables from the plugin's own install SQL in an in-memor
 - **The full WooCommerce flow:** deposit paid, manual approval after payment, expired holds, paying late (place free or taken), failed payment and refund.
 - **Re-pricing when a booking is moved.**
 
+`test-account.php` covers the following:
+
+- **Email templates:** filling, escaping, custom wording, reset, switching off, history.
+- **Customer changes:** cancelling and moving within the limits, a stay moved over its own nights, only with the right key.
+- **My bookings:** links that tell nothing about unknown emails, expiry after 90 days, logged-in users.
+- **Reminders:** two reminders and a thank-you, each once, none for late bookings or old visits.
+- **Waiting lists:** events, appointment days and rental dates; offers on cancellation; places that free up when time off is removed.
+- **Admin:** preview and test emails.
+
 ### Hooks
 
 - `slotwise_booking_created` (booking row), `slotwise_booking_status` (row, old status, changed by), `slotwise_booking_moved` (new row, old row).
 - `slotwise_quote` (filter) changes a price breakdown, for example to add your own line.
 - `slotwise_booking_paid` (action) runs when an online payment arrives.
+- `slotwise_booking_rescheduled` (new row, old row) runs when a customer moves a booking; `slotwise_waitlist_joined` (entry) when someone joins a waiting list.
 - `slotwise_send_email` (filter) can stop any email.
-- `slotwise_rate_limit` (filter) sets booking attempts per 10 minutes.
+- `slotwise_rate_limit` (filter) sets attempts per 10 minutes (booking, waiting list, sign-in links).
 - `slotwise_booking_response`, `slotwise_booking_view` (filters) add data to the booking API responses.
 - Define `SLOTWISE_KEEP_DATA` to keep data when the plugin is uninstalled.
 
 ## Roadmap
 
 1. ~~**Pricing and payments**~~, done in 0.2.
-2. **Customer account:** a page to see, cancel and reschedule bookings within your rules; reminder emails; editable email templates; waiting lists.
+2. ~~**Customer account, reminders, email templates and waiting lists**~~, done in 0.3.
 3. **Integrations:** calendar feeds for Google, Apple and Outlook; two-way Google Calendar sync; webhooks for Zapier and Make; CSV export.
 
 ## License

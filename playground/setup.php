@@ -54,6 +54,14 @@ SW_Bookings::create( array( 'serviceId' => $yoga['id'], 'date' => SW_DB::add_day
 SW_Bookings::create( array( 'serviceId' => $cabin['id'], 'from' => SW_DB::add_days( $now, 4 ), 'to' => SW_DB::add_days( $now, 7 ), 'name' => 'Thomas Weber', 'email' => 'thomas@example.com' ), true );
 SW_Schedule::add_time_off( array( 'staffId' => $ana['id'], 'from' => SW_DB::add_days( $now, 2 ), 'to' => SW_DB::add_days( $now, 3 ), 'note' => 'Holiday' ) );
 
+// A sold-out morning tour with someone on its waiting list.
+$full = SW_Availability::sessions( $tour, SW_DB::add_days( $now, 2 ), SW_DB::add_days( $now, 14 ) );
+if ( $full ) {
+	SW_Bookings::create( array( 'serviceId' => $tour['id'], 'sessionId' => $full[0]['id'], 'quantity' => 6, 'name' => 'Petrović family', 'email' => 'petrovic@example.com' ), true );
+	SW_Waitlist::join( array( 'serviceId' => $tour['id'], 'sessionId' => $full[0]['id'], 'quantity' => 2, 'name' => 'Zoran K.', 'email' => 'zoran@example.com' ) );
+}
+SW_Frontend::create_account_page();
+
 // The WooCommerce demo takes payments online with a test method.
 if ( defined( 'SLOTWISE_DEMO_WOO' ) && SLOTWISE_DEMO_WOO && function_exists( 'WC' ) ) {
 	update_option( 'woocommerce_currency', 'EUR' );

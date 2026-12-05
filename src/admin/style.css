@@ -174,7 +174,7 @@
 	letter-spacing: 0.06em;
 }
 
-.sw-block {
+.sw-sub {
 	display: block;
 }
 
@@ -1687,4 +1687,252 @@ body.wp-admin .sw-backdrop--drawer {
 .sw-pay-badge--refunded {
 	background: #ede9fe;
 	color: #6d28d9;
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 3: emails, history, waiting list                              */
+/* ------------------------------------------------------------------ */
+.sw-small {
+	font-size: 12px;
+}
+
+.sw-nowrap {
+	white-space: nowrap;
+}
+
+.sw-notice {
+	margin: 0;
+	padding: 10px 12px;
+	border-radius: 10px;
+	background: var(--sw-amber-soft);
+	color: #78350f;
+	font-size: 13px;
+}
+
+.sw-mail {
+	display: grid;
+	grid-template-columns: 260px minmax(0, 1fr);
+	gap: 16px;
+	align-items: start;
+}
+
+.sw-mail__list {
+	position: sticky;
+	top: 46px;
+	display: grid;
+	gap: 14px;
+	padding: 12px;
+}
+
+.sw-mail__group {
+	display: grid;
+	gap: 2px;
+}
+
+.sw-mail__group-title {
+	padding: 0 8px 4px;
+	color: var(--sw-muted);
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+}
+
+.sw-mail__item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 8px;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: var(--sw-text);
+	font: inherit;
+	font-size: 13px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.sw-mail__item:hover {
+	background: var(--sw-bg);
+}
+
+.sw-mail__item[aria-current="true"] {
+	background: var(--sw-accent-soft);
+	color: var(--sw-accent-dark);
+	font-weight: 600;
+}
+
+.sw-mail__item .sw-dot {
+	background: #cbd5e1;
+}
+
+.sw-mail__item .sw-dot.is-on {
+	background: var(--sw-green);
+}
+
+.sw-mail__edited {
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: var(--sw-accent-soft);
+	color: var(--sw-accent-dark);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.sw-mail__head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.sw-mail__head p {
+	margin: 2px 0 0;
+}
+
+.sw-pill {
+	flex: none;
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: var(--sw-bg);
+	color: var(--sw-muted);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.sw-pill--team {
+	background: var(--sw-amber-soft);
+	color: var(--sw-amber);
+}
+
+.sw-mail__body {
+	min-height: 200px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 13px;
+	line-height: 1.6;
+}
+
+.sw-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.sw-chip {
+	padding: 3px 8px;
+	border: 1px dashed #cbd5e1;
+	border-radius: 6px;
+	background: var(--sw-bg);
+	color: var(--sw-text);
+	font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	cursor: pointer;
+}
+
+.sw-chip:hover {
+	border-color: var(--sw-accent);
+	color: var(--sw-accent-dark);
+}
+
+.sw-mail__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.sw-mail__preview {
+	overflow: hidden;
+	padding: 0;
+}
+
+.sw-mail__preview-head {
+	display: grid;
+	gap: 2px;
+	padding: 12px 16px;
+	border-bottom: 1px solid var(--sw-line);
+	background: var(--sw-bg);
+	font-size: 13px;
+}
+
+.sw-mail__frame {
+	display: block;
+	width: 100%;
+	height: 520px;
+	border: 0;
+}
+
+.sw-mail-status,
+.sw-wl-status {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--sw-bg);
+	color: var(--sw-muted);
+	font-size: 12px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.sw-mail-status--sent,
+.sw-wl-status--booked {
+	background: var(--sw-green-soft);
+	color: var(--sw-green);
+}
+
+.sw-mail-status--failed {
+	background: var(--sw-red-soft);
+	color: var(--sw-red);
+}
+
+.sw-wl-status--waiting {
+	background: var(--sw-amber-soft);
+	color: var(--sw-amber);
+}
+
+.sw-wl-status--notified {
+	background: var(--sw-accent-soft);
+	color: var(--sw-accent-dark);
+}
+
+.sw-history {
+	border: 1px solid var(--sw-line);
+	border-radius: 10px;
+}
+
+.sw-history summary {
+	padding: 10px 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.sw-history ul {
+	margin: 0;
+	padding: 0 12px 8px;
+	list-style: none;
+}
+
+.sw-history li {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 8px 0;
+	border-top: 1px solid var(--sw-line);
+	font-size: 13px;
+}
+
+.sw-history__when {
+	flex: none;
+	width: 84px;
+	color: var(--sw-muted);
+}
+
+@media (max-width: 900px) {
+	.sw-mail {
+		grid-template-columns: 1fr;
+	}
+
+	.sw-mail__list {
+		position: static;
+	}
 }

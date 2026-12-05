@@ -28,6 +28,12 @@ class SW_Rest {
 				array( '/bookings/view', 'GET', 'view' ),
 				array( '/bookings/pay', 'POST', 'pay' ),
 				array( '/quote', 'POST', 'quote' ),
+				array( '/bookings/cancel', 'POST', 'cancel' ),
+				array( '/bookings/reschedule', 'POST', 'reschedule' ),
+				array( '/account', 'GET', 'account' ),
+				array( '/account/link', 'POST', 'account_link' ),
+				array( '/waitlist', 'POST', 'waitlist_join' ),
+				array( '/waitlist/leave', 'POST', 'waitlist_leave' ),
 			) as $r
 		) {
 			register_rest_route(
@@ -78,7 +84,9 @@ class SW_Rest {
 					'phoneRequired' => $settings['phoneRequired'],
 					'timeFormat'    => $settings['timeFormat'],
 					'weekStart'     => $settings['weekStart'],
+					'waitlist'      => $settings['waitlist'],
 				),
+				'accountUrl' => SW_Frontend::account_page_url(),
 				'today'      => SW_DB::today(),
 			)
 		);
@@ -106,6 +114,40 @@ class SW_Rest {
 	}
 
 	/**
+	 * The customer's own booking (ref + key) is left out of availability
+	 * while they move it, so a stay can shift by a day.
+	 *
+	 * @param WP_REST_Request $r   Request.
+	 * @param array           $svc Service.
+	 * @return int Booking ID or 0.
+	 */
+	private static function own( $r, array $svc ) {
+		if ( empty( $r['ref'] ) || empty( $r['key'] ) ) {
+			return 0;
+		}
+		$row = SW_Bookings::by_token( (string) $r['ref'], (string) $r['key'] );
+		return $row && (int) $row['service_id'] === $svc['id'] ? (int) $row['id'] : 0;
+	}
+
+	/**
+	 * Allows a few attempts per visitor for actions that send email or save.
+	 *
+	 * @param string $bucket Name.
+	 * @param int    $max    Attempts per ten minutes.
+	 * @return true|WP_Error
+	 */
+	private static function throttle( $bucket, $max = 10 ) {
+		$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$key = 'sw_rl_' . $bucket . '_' . md5( $ip );
+		$n   = (int) get_transient( $key );
+		if ( $n >= (int) apply_filters( 'slotwise_rate_limit', $max, $bucket ) ) {
+			return new WP_Error( 'sw_slow', __( 'Too many attempts. Please wait a few minutes and try again.', 'slotwise' ), array( 'status' => 429 ) );
+		}
+		set_transient( $key, $n + 1, 10 * MINUTE_IN_SECONDS );
+		return true;
+	}
+
+	/**
 	 * GET /availability?service=&month=&staff=&quantity=.
 	 *
 	 * @param WP_REST_Request $r Request.
@@ -120,7 +162,7 @@ class SW_Rest {
 		$res   = rest_ensure_response(
 			array(
 				'month' => $month,
-				'days'  => SW_Availability::month( $svc, $month, (int) $r['staff'], max( 1, (int) $r['quantity'] ) ),
+				'days'  => SW_Availability::month( $svc, $month, (int) $r['staff'], max( 1, (int) $r['quantity'] ), self::own( $r, $svc ) ),
 			)
 		);
 		$res->header( 'Cache-Control', 'no-store' );
@@ -142,7 +184,7 @@ class SW_Rest {
 		if ( ! $date || 'appointment' !== $svc['type'] ) {
 			return new WP_Error( 'sw_date', __( 'Please choose a date.', 'slotwise' ), array( 'status' => 400 ) );
 		}
-		$slots = SW_Availability::slots( $svc, $date, (int) $r['staff'], max( 1, (int) $r['quantity'] ) );
+		$slots = SW_Availability::slots( $svc, $date, (int) $r['staff'], max( 1, (int) $r['quantity'] ), array( 'ignore' => self::own( $r, $svc ) ) );
 		$res   = rest_ensure_response(
 			array(
 				'date'  => $date,
@@ -170,13 +212,10 @@ class SW_Rest {
 		if ( '' !== (string) $r['website'] ) {
 			return new WP_Error( 'sw_spam', __( 'Your booking could not be sent.', 'slotwise' ), array( 'status' => 400 ) );
 		}
-		$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-		$key = 'sw_rl_' . md5( $ip );
-		$n   = (int) get_transient( $key );
-		if ( $n >= (int) apply_filters( 'slotwise_rate_limit', 10 ) ) {
-			return new WP_Error( 'sw_slow', __( 'Too many attempts. Please wait a few minutes and try again.', 'slotwise' ), array( 'status' => 429 ) );
+		$slow = self::throttle( 'book' );
+		if ( is_wp_error( $slow ) ) {
+			return $slow;
 		}
-		set_transient( $key, $n + 1, 10 * MINUTE_IN_SECONDS );
 
 		$params = $r->get_params();
 		unset( $params['status'], $params['internalNote'], $params['customerId'] );
@@ -216,8 +255,9 @@ class SW_Rest {
 		if ( ! $row ) {
 			return new WP_Error( 'sw_not_found', __( 'We could not find this booking. Please use the link from your email.', 'slotwise' ), array( 'status' => 404 ) );
 		}
-		$out           = SW_Bookings::format( $row, false );
-		$out['canPay'] = ! is_wp_error( SW_Payments::pay_url( $row ) );
+		$out               = SW_Bookings::format( $row, false ) + SW_Account::rules( $row );
+		$out['canPay']     = ! is_wp_error( SW_Payments::pay_url( $row ) );
+		$out['accountUrl'] = SW_Frontend::account_page_url();
 		return rest_ensure_response( apply_filters( 'slotwise_booking_view', $out, $row ) );
 	}
 
@@ -253,5 +293,124 @@ class SW_Rest {
 			return $plan;
 		}
 		return rest_ensure_response( SW_Pricing::quote( $svc, $plan, SW_Bookings::extras_input( $r['extras'] ?? array() ), (string) $r['coupon'] ) );
+	}
+
+	/**
+	 * Booking from ref + key, or 404.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return array|WP_Error
+	 */
+	private static function own_booking( $r ) {
+		$row = SW_Bookings::by_token( (string) $r['ref'], (string) $r['key'] );
+		return $row ? $row : new WP_Error( 'sw_not_found', __( 'We could not find this booking. Please use the link from your email.', 'slotwise' ), array( 'status' => 404 ) );
+	}
+
+	/**
+	 * The booking as the customer sees it after a change.
+	 *
+	 * @param array $row Row.
+	 * @return WP_REST_Response
+	 */
+	private static function customer_view( array $row ) {
+		$out               = SW_Bookings::format( $row, false ) + SW_Account::rules( $row );
+		$out['canPay']     = ! is_wp_error( SW_Payments::pay_url( $row ) );
+		$out['accountUrl'] = SW_Frontend::account_page_url();
+		return rest_ensure_response( $out );
+	}
+
+	/**
+	 * POST /bookings/cancel { ref, key, reason }.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function cancel( $r ) {
+		$row = self::own_booking( $r );
+		if ( is_wp_error( $row ) ) {
+			return $row;
+		}
+		$new = SW_Account::cancel( $row, (string) $r['reason'] );
+		return is_wp_error( $new ) ? $new : self::customer_view( $new );
+	}
+
+	/**
+	 * POST /bookings/reschedule { ref, key, date, time, staffId | sessionId | from, to }.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function reschedule( $r ) {
+		$row = self::own_booking( $r );
+		if ( is_wp_error( $row ) ) {
+			return $row;
+		}
+		$new = SW_Account::reschedule( $row, $r->get_params() );
+		return is_wp_error( $new ) ? $new : self::customer_view( $new );
+	}
+
+	/**
+	 * GET /account?customer=&key=: the customer's bookings and waiting lists.
+	 * Also works for a logged-in WordPress user with bookings.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function account( $r ) {
+		$ids = SW_Account::authorise( (int) $r['customer'], (string) $r['key'] );
+		if ( ! $ids ) {
+			return new WP_Error( 'sw_signin', __( 'This link has expired. Enter your email and we will send you a new one.', 'slotwise' ), array( 'status' => 401 ) );
+		}
+		$res = rest_ensure_response( SW_Account::overview( $ids ) );
+		$res->header( 'Cache-Control', 'no-store' );
+		return $res;
+	}
+
+	/**
+	 * POST /account/link { email }: emails the "My bookings" link.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function account_link( $r ) {
+		$slow = self::throttle( 'link', 5 );
+		if ( is_wp_error( $slow ) ) {
+			return $slow;
+		}
+		$ok = SW_Account::send_link( (string) $r['email'] );
+		return is_wp_error( $ok ) ? $ok : rest_ensure_response( array( 'sent' => true ) );
+	}
+
+	/**
+	 * POST /waitlist: join the waiting list for a full date.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function waitlist_join( $r ) {
+		if ( '' !== (string) $r['website'] ) {
+			return new WP_Error( 'sw_spam', __( 'Your request could not be sent.', 'slotwise' ), array( 'status' => 400 ) );
+		}
+		$slow = self::throttle( 'waitlist' );
+		if ( is_wp_error( $slow ) ) {
+			return $slow;
+		}
+		$entry = SW_Waitlist::join( $r->get_params() );
+		return is_wp_error( $entry ) ? $entry : new WP_REST_Response( $entry, 201 );
+	}
+
+	/**
+	 * POST /waitlist/leave { id, key }.
+	 *
+	 * @param WP_REST_Request $r Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function waitlist_leave( $r ) {
+		$row = SW_DB::find( 'waitlist', (int) $r['id'] );
+		if ( ! $row || ! is_string( $r['key'] ) || ! hash_equals( $row['token'], (string) $r['key'] ) ) {
+			return new WP_Error( 'sw_not_found', __( 'We could not find this waiting list entry.', 'slotwise' ), array( 'status' => 404 ) );
+		}
+		$out = SW_Waitlist::remove( (int) $row['id'] );
+		return is_wp_error( $out ) ? $out : rest_ensure_response( array( 'removed' => true ) );
 	}
 }

@@ -40,8 +40,8 @@ export function StaffList( { ctx } ) {
 						<Avatar person={ p } size={ 48 } />
 						<span>
 							<strong>{ p.name }</strong>
-							<span className="sw-muted sw-block">{ p.email || p.phone || '—' }</span>
-							<span className="sw-muted sw-block">
+							<span className="sw-muted sw-sub">{ p.email || p.phone || '—' }</span>
+							<span className="sw-muted sw-sub">
 								{ sprintf( _n( '%d service', '%d services', p.services.length, 'slotwise' ), p.services.length ) }
 								{ p.status !== 'active' && ' · ' + __( 'inactive', 'slotwise' ) }
 							</span>

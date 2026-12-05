@@ -8,6 +8,7 @@ import { time, longDate, formatDate, addDays, nights, nightsLabel, money } from 
 import { Button, Spinner, ErrorBox } from '../shared/ui';
 import MonthGrid from './MonthGrid';
 import useMonths from './useMonths';
+import JoinWaitlist from './Waitlist';
 
 export function Quantity( { label, value, min = 1, max, onChange, hint } ) {
 	return (
@@ -62,11 +63,12 @@ function groupTimes( slots ) {
 // Appointments
 // ---------------------------------------------------------------------------
 
-export function WhenAppointment( { svc, staffId, today, pick, setPick, qty, setQty, onNext } ) {
+export function WhenAppointment( { svc, staffId, today, pick, setPick, qty, setQty, onNext, extra = {}, fixedQty, waitlist, nextLabel } ) {
 	const [ month, setMonth ] = useState( ( pick.date || today ).slice( 0, 7 ) );
-	const months = useMonths( { service: svc.id, staff: staffId, quantity: qty }, month );
+	const months = useMonths( { service: svc.id, staff: staffId, quantity: qty, ...extra }, month );
 	const [ slots, setSlots ] = useState( null );
 	const [ error, setError ] = useState( '' );
+	const [ waiting, setWaiting ] = useState( false );
 
 	useEffect( () => {
 		if ( ! pick.date ) {
@@ -74,7 +76,8 @@ export function WhenAppointment( { svc, staffId, today, pick, setPick, qty, setQ
 		}
 		setSlots( null );
 		setError( '' );
-		get( '/slots', { service: svc.id, date: pick.date, staff: staffId, quantity: qty } )
+		setWaiting( false );
+		get( '/slots', { service: svc.id, date: pick.date, staff: staffId, quantity: qty, ...extra } )
 			.then( ( res ) => setSlots( res.slots ) )
 			.catch( ( e ) => setError( errorMessage( e ) ) );
 	}, [ pick.date, staffId, qty ] );
@@ -82,7 +85,7 @@ export function WhenAppointment( { svc, staffId, today, pick, setPick, qty, setQ
 	const group = svc.capacity > 1;
 	return (
 		<div className="sw-when">
-			{ group && (
+			{ group && ! fixedQty && (
 				<Quantity
 					label={ __( 'Guests', 'slotwise' ) }
 					value={ qty }
@@ -104,8 +107,9 @@ export function WhenAppointment( { svc, staffId, today, pick, setPick, qty, setQ
 					today={ today }
 					legend={ <Legend /> }
 					cell={ ( d ) => ( {
-						disabled: d.status !== 'open',
+						disabled: d.status !== 'open' && ! ( waitlist && d.status === 'full' ),
 						selected: pick.date === d.date,
+						className: d.status === 'full' && waitlist ? 'is-waitable' : '',
 						label: `${ longDate( d.date ) }, ${ statusLabel( d ) }`,
 					} ) }
 					onPick={ ( d ) => setPick( { date: d.date } ) }
@@ -117,7 +121,17 @@ export function WhenAppointment( { svc, staffId, today, pick, setPick, qty, setQ
 							<h3 className="sw-times__day">{ longDate( pick.date ) }</h3>
 							{ error && <ErrorBox message={ error } /> }
 							{ ! slots && ! error && <Spinner /> }
-							{ slots && ! slots.length && <p className="sw-muted">{ __( 'No free times left on this day.', 'slotwise' ) }</p> }
+							{ slots && ! slots.length && ! waiting && (
+								<div className="sw-full-day">
+									<p className="sw-muted">{ __( 'No free times left on this day.', 'slotwise' ) }</p>
+									{ waitlist && (
+										<Button variant="secondary" onClick={ () => setWaiting( true ) }>
+											{ __( 'Join the waiting list', 'slotwise' ) }
+										</Button>
+									) }
+								</div>
+							) }
+							{ waiting && <JoinWaitlist request={ { serviceId: svc.id, date: pick.date, staffId, quantity: qty } } what={ longDate( pick.date ) } onClose={ () => setWaiting( false ) } /> }
 							{ slots &&
 								groupTimes( slots ).map( ( [ label, list ] ) => (
 									<div key={ label } className="sw-times__group">
@@ -144,7 +158,7 @@ export function WhenAppointment( { svc, staffId, today, pick, setPick, qty, setQ
 			</div>
 			<div className="sw-actions">
 				<Button onClick={ onNext } disabled={ ! pick.time }>
-					{ __( 'Continue', 'slotwise' ) }
+					{ nextLabel || __( 'Continue', 'slotwise' ) }
 				</Button>
 			</div>
 		</div>
@@ -155,9 +169,10 @@ export function WhenAppointment( { svc, staffId, today, pick, setPick, qty, setQ
 // Events
 // ---------------------------------------------------------------------------
 
-export function WhenEvent( { svc, today, pick, setPick, qty, setQty, onNext } ) {
+export function WhenEvent( { svc, today, pick, setPick, qty, setQty, onNext, extra = {}, fixedQty, waitlist, nextLabel } ) {
 	const [ month, setMonth ] = useState( ( pick.date || today ).slice( 0, 7 ) );
-	const months = useMonths( { service: svc.id, quantity: 1 }, month );
+	const months = useMonths( { service: svc.id, quantity: 1, ...extra }, month );
+	const [ waitFor, setWaitFor ] = useState( null );
 	const day = pick.date && months.all[ pick.date ];
 	const session = day && day.sessions.find( ( s ) => s.id === pick.sessionId );
 	const maxQty = Math.min( svc.maxPerBooking, session ? session.left : svc.maxPerBooking );
@@ -175,11 +190,13 @@ export function WhenEvent( { svc, today, pick, setPick, qty, setQty, onNext } ) 
 					today={ today }
 					legend={ <Legend /> }
 					cell={ ( d ) => ( {
-						disabled: d.status !== 'open',
+						disabled: d.status !== 'open' && ! ( waitlist && d.status === 'full' ),
 						selected: pick.date === d.date,
+						className: d.status === 'full' && waitlist ? 'is-waitable' : '',
 						label: `${ longDate( d.date ) }, ${ d.sessions.length ? sprintf( _n( '%d date', '%d dates', d.sessions.length, 'slotwise' ), d.sessions.length ) : statusLabel( d ) }`,
 					} ) }
 					onPick={ ( d ) => {
+						setWaitFor( null );
 						const open = d.sessions.filter( ( s ) => s.left > 0 );
 						setPick( { date: d.date, sessionId: open.length === 1 ? open[ 0 ].id : 0 } );
 					} }
@@ -214,8 +231,24 @@ export function WhenEvent( { svc, today, pick, setPick, qty, setQty, onNext } ) 
 									</button>
 								) ) }
 							</div>
-							{ session && maxQty > 1 && (
+							{ session && maxQty > 1 && ! fixedQty && (
 								<Quantity label={ __( 'Seats', 'slotwise' ) } value={ qty } max={ maxQty } onChange={ setQty } />
+							) }
+							{ waitlist &&
+								! waitFor &&
+								day.sessions
+									.filter( ( s ) => s.left < 1 )
+									.map( ( s ) => (
+										<button key={ s.id } type="button" className="sw-link sw-wait-link" onClick={ () => setWaitFor( s ) }>
+											{ sprintf( __( 'Sold out at %s? Join the waiting list', 'slotwise' ), time( s.start ) ) }
+										</button>
+									) ) }
+							{ waitFor && (
+								<JoinWaitlist
+									request={ { serviceId: svc.id, sessionId: waitFor.id, quantity: qty } }
+									what={ `${ longDate( waitFor.date ) }, ${ time( waitFor.start ) }` }
+									onClose={ () => setWaitFor( null ) }
+								/>
 							) }
 						</>
 					) }
@@ -223,7 +256,7 @@ export function WhenEvent( { svc, today, pick, setPick, qty, setQty, onNext } ) 
 			</div>
 			<div className="sw-actions">
 				<Button onClick={ onNext } disabled={ ! session || qty > session.left }>
-					{ __( 'Continue', 'slotwise' ) }
+					{ nextLabel || __( 'Continue', 'slotwise' ) }
 				</Button>
 			</div>
 		</div>
@@ -234,12 +267,13 @@ export function WhenEvent( { svc, today, pick, setPick, qty, setQty, onNext } ) 
 // Rentals
 // ---------------------------------------------------------------------------
 
-export function WhenRental( { svc, today, pick, setPick, qty, setQty, onNext } ) {
+export function WhenRental( { svc, today, pick, setPick, qty, setQty, onNext, extra = {}, fixedQty, waitlist, nextLabel } ) {
 	const r = svc.rental;
 	const dayMode = r.unit === 'day';
 	const [ month, setMonth ] = useState( ( pick.from || today ).slice( 0, 7 ) );
-	const months = useMonths( { service: svc.id, quantity: qty }, month );
+	const months = useMonths( { service: svc.id, quantity: qty, ...extra }, month );
 	const [ hint, setHint ] = useState( '' );
+	const [ waiting, setWaiting ] = useState( false );
 	const all = months.all;
 
 	// Days a stay starting on "from" can reach, stopping at the first unavailable one.
@@ -281,7 +315,7 @@ export function WhenRental( { svc, today, pick, setPick, qty, setQty, onNext } )
 
 	return (
 		<div className="sw-when">
-			{ svc.capacity > 1 && (
+			{ svc.capacity > 1 && ! fixedQty && (
 				<Quantity
 					label={ __( 'How many', 'slotwise' ) }
 					value={ qty }
@@ -354,11 +388,17 @@ export function WhenRental( { svc, today, pick, setPick, qty, setQty, onNext } )
 							{ qty > 1 && ` × ${ qty }` }
 						</p>
 					) }
+					{ waitlist && ! waiting && (
+						<button type="button" className="sw-link sw-wait-link" onClick={ () => setWaiting( true ) }>
+							{ __( 'Your dates are booked? Join the waiting list', 'slotwise' ) }
+						</button>
+					) }
 				</div>
 			</div>
+			{ waiting && <JoinWaitlist dates request={ { serviceId: svc.id, from: pick.from, to: pick.to, quantity: qty } } what={ svc.name } onClose={ () => setWaiting( false ) } /> }
 			<div className="sw-actions">
 				<Button onClick={ onNext } disabled={ ! ( pick.from && pick.to ) }>
-					{ __( 'Continue', 'slotwise' ) }
+					{ nextLabel || __( 'Continue', 'slotwise' ) }
 				</Button>
 			</div>
 		</div>

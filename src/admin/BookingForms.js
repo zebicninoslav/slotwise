@@ -8,6 +8,7 @@ import { get, post, put, errorMessage } from '../shared/api';
 import { money, time, longDate, formatDate, addDays, nightsLabel } from '../shared/format';
 import { Button, Dialog, Field, Spinner, ErrorBox } from '../shared/ui';
 import { StatusBadge, TypeBadge, Avatar } from './common';
+import { MailStatus } from './Emails';
 
 /**
  * Picks the "when" for a service, the way staff need it: any date, any free
@@ -498,6 +499,14 @@ export function BookingDrawer( { id, services, staff, today, onClose, onChanged,
 						{ b.note && <p className="sw-quote">“{ b.note }”</p> }
 					</section>
 
+					{ ( b.cancelReason || b.reschedules > 0 ) && (
+						<p className="sw-notice">
+							{ b.reschedules > 0 && sprintf( _n( 'The customer moved this booking once.', 'The customer moved this booking %d times.', b.reschedules, 'slotwise' ), b.reschedules ) }
+							{ b.reschedules > 0 && b.cancelReason && ' ' }
+							{ b.cancelReason && sprintf( __( 'Reason for cancelling: “%s”', 'slotwise' ), b.cancelReason ) }
+						</p>
+					) }
+
 					<div className="sw-actions sw-actions--left">
 						{ b.status === 'pending' && (
 							<Button busy={ busy === 'approved' } onClick={ () => change( { status: 'approved' }, __( 'Approved. The customer was told.', 'slotwise' ), 'approved' ) }>
@@ -558,10 +567,37 @@ export function BookingDrawer( { id, services, staff, today, onClose, onChanged,
 							/>
 						) }
 					</Field>
+					{ b.messages && b.messages.length > 0 && (
+						<details className="sw-history">
+							<summary>{ sprintf( _n( '%d email', '%d emails', b.messages.length, 'slotwise' ), b.messages.length ) }</summary>
+							<ul>
+								{ b.messages.map( ( m ) => (
+									<li key={ m.id }>
+										<span className="sw-history__when">
+											{ formatDate( m.sentAt.slice( 0, 10 ), { day: 'numeric', month: 'short' } ) } { m.sentAt.slice( 11, 16 ) }
+										</span>
+										<span className="sw-grow">
+											<strong>{ m.label }</strong>
+											<span className="sw-muted sw-sub">{ m.to }</span>
+										</span>
+										<MailStatus status={ m.status } />
+									</li>
+								) ) }
+							</ul>
+						</details>
+					) }
 					<p className="sw-muted">
 						{ sprintf( __( 'Booked %s', 'slotwise' ), formatDate( b.createdAt.slice( 0, 10 ) ) ) }
 						{ ' · ' }
 						{ b.source === 'online' ? __( 'online', 'slotwise' ) : __( 'by staff', 'slotwise' ) }
+						{ b.link && (
+							<>
+								{ ' · ' }
+								<a href={ b.link } target="_blank" rel="noreferrer">
+									{ __( 'Customer’s page', 'slotwise' ) } ↗
+								</a>
+							</>
+						) }
 					</p>
 				</div>
 			) }

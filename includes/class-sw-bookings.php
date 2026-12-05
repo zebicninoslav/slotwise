@@ -211,7 +211,7 @@ class SW_Bookings {
 	 * @param array $in   Original request.
 	 * @return array
 	 */
-	private static function request_from_plan( array $svc, array $plan, array $in = array() ) {
+	public static function request_from_plan( array $svc, array $plan, array $in = array() ) {
 		$req = array(
 			'quantity'  => $plan['quantity'],
 			'staffId'   => $plan['staff_id'],
@@ -251,7 +251,7 @@ class SW_Bookings {
 	 * @param array $row Booking row.
 	 * @return array
 	 */
-	private static function stored_extras( array $row ) {
+	public static function stored_extras( array $row ) {
 		$out = array();
 		foreach ( SW_DB::json( $row['extras'] ) as $e ) {
 			$out[ $e['id'] ] = (int) $e['qty'];
@@ -393,6 +393,50 @@ class SW_Bookings {
 			return self::set_status( $id, (string) $in['status'], 'staff' );
 		}
 		return SW_DB::find( 'bookings', $id );
+	}
+
+	/**
+	 * The customer moves their own booking. Checked like a new online booking
+	 * (notice, booking window, opening hours), with the same guests and extras.
+	 *
+	 * @param int   $id Booking.
+	 * @param array $in date + time (+ staffId) | sessionId | from + to.
+	 * @return array|WP_Error New row.
+	 */
+	public static function reschedule( $id, array $in ) {
+		$row = SW_DB::find( 'bookings', (int) $id );
+		if ( ! $row ) {
+			return SW_Catalog::not_found();
+		}
+		$svc = SW_Catalog::service( (int) $row['service_id'], true );
+		if ( ! $svc ) {
+			return new WP_Error( 'sw_service', __( 'This service can no longer be booked online. Please contact us.', 'slotwise' ), array( 'status' => 400 ) );
+		}
+		$req             = array_merge( self::request_from_plan( $svc, $row ), array_intersect_key( $in, array_flip( array( 'date', 'time', 'staffId', 'sessionId', 'from', 'to' ) ) ) );
+		$req['quantity'] = (int) $row['quantity'];
+		$plan            = self::resolve( $svc, $req, false, (int) $id );
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
+		}
+		if ( $plan['start_at'] === $row['start_at'] && $plan['end_at'] === $row['end_at'] && (int) $plan['staff_id'] === (int) $row['staff_id'] ) {
+			return new WP_Error( 'sw_same', __( 'That is already your booking. Please choose a different time.', 'slotwise' ), array( 'status' => 400 ) );
+		}
+		$quote = SW_Pricing::quote( $svc, $plan, self::stored_extras( $row ), '', array( 'coupon_id' => (int) $row['coupon_id'] ) );
+		SW_DB::update(
+			'bookings',
+			$id,
+			$plan + array(
+				'price'       => $quote['total'],
+				'lines'       => wp_json_encode( $quote['lines'] ),
+				'discount'    => $quote['discount'],
+				'deposit'     => $quote['deposit'],
+				'reschedules' => (int) $row['reschedules'] + 1,
+				'updated_at'  => SW_DB::now(),
+			)
+		);
+		$new = SW_DB::find( 'bookings', $id );
+		do_action( 'slotwise_booking_rescheduled', $new, $row );
+		return $new;
 	}
 
 	// ------------------------------------------------------------------
@@ -544,6 +588,8 @@ class SW_Bookings {
 				'method' => $r['payment_method'],
 			),
 			'holdUntil' => $r['hold_until'],
+			'reschedules'  => (int) $r['reschedules'],
+			'cancelReason' => (string) $r['cancel_reason'],
 		);
 		if ( 'rental' === $r['type'] ) {
 			$out['nights'] = SW_DB::nights( $out['date'], $out['endDate'] );
@@ -577,7 +623,7 @@ class SW_Bookings {
 	 * @param bool  $staff_mode Staff booking (email optional).
 	 * @return array|WP_Error
 	 */
-	private static function customer_input( array $in, $staff_mode ) {
+	public static function customer_input( array $in, $staff_mode ) {
 		if ( ! empty( $in['customerId'] ) && $staff_mode ) {
 			$c = SW_DB::find( 'customers', (int) $in['customerId'] );
 			if ( $c ) {
@@ -605,7 +651,7 @@ class SW_Bookings {
 	 * @param array $c Customer input.
 	 * @return int
 	 */
-	private static function save_customer( array $c ) {
+	public static function save_customer( array $c ) {
 		if ( isset( $c['id'] ) ) {
 			return $c['id'];
 		}

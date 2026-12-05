@@ -12,6 +12,7 @@ import Bookings from './Bookings';
 import Customers from './Customers';
 import Settings from './Settings';
 import Pricing from './Pricing';
+import Waitlist from './Waitlist';
 import { ServiceList, ServiceEditor } from './Services';
 import { StaffList, StaffEditor } from './Staff';
 import { BookingDrawer, NewBooking } from './BookingForms';
@@ -87,6 +88,7 @@ function App( { config } ) {
 		[ 'staff', __( 'Staff', 'slotwise' ) ],
 		[ 'pricing', __( 'Pricing', 'slotwise' ) ],
 		[ 'customers', __( 'Customers', 'slotwise' ) ],
+		[ 'waitlist', __( 'Waiting list', 'slotwise' ) ],
 		[ 'settings', __( 'Settings', 'slotwise' ) ],
 	];
 
@@ -107,6 +109,8 @@ function App( { config } ) {
 		screen = <StaffList ctx={ ctx } />;
 	} else if ( section === 'pricing' ) {
 		screen = <Pricing tab={ a } ctx={ ctx } />;
+	} else if ( section === 'waitlist' ) {
+		screen = <Waitlist ctx={ ctx } />;
 	} else if ( section === 'customers' ) {
 		screen = <Customers ctx={ ctx } />;
 	} else if ( section === 'settings' ) {

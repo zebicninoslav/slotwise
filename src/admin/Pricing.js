@@ -377,11 +377,11 @@ function Coupons( { ctx } ) {
 									<tr key={ c.id } className="sw-row" tabIndex="0" onClick={ () => setEditing( c ) } onKeyDown={ ( e ) => e.key === 'Enter' && setEditing( c ) }>
 										<td>
 											<code className="sw-code">{ c.code }</code>
-											{ c.note && <span className="sw-muted sw-block">{ c.note }</span> }
+											{ c.note && <span className="sw-muted sw-sub">{ c.note }</span> }
 										</td>
 										<td>
 											{ c.kind === 'percent' ? `${ c.amount }%` : money( c.amount ) }
-											<span className="sw-muted sw-block">{ servicesLabel( c.services, ctx ) }</span>
+											<span className="sw-muted sw-sub">{ servicesLabel( c.services, ctx ) }</span>
 										</td>
 										<td>{ c.from || c.to ? `${ c.from ? formatDate( c.from, { day: 'numeric', month: 'short' } ) : '…' } – ${ c.to ? formatDate( c.to ) : '…' }` : __( 'No end date', 'slotwise' ) }</td>
 										<td className="sw-num">

@@ -113,11 +113,14 @@ function get_bloginfo( $k ) { return 'Studio'; }
 function wp_specialchars_decode( $s ) { return $s; }
 function date_i18n( $f, $t ) { return gmdate( 'Y-m-d', $t ); }
 function number_format_i18n( $n, $d ) { return number_format( $n, $d ); }
-function add_query_arg( $args, $url ) { return $url . '?' . http_build_query( $args ); }
+function add_query_arg( ...$a ) { if ( is_array( $a[0] ) ) { $args = $a[0]; $url = $a[1]; } else { $args = array( $a[0] => $a[1] ); $url = $a[2]; } return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query( $args ); }
 function get_permalink( $id ) { return 'https://example.test/book/'; }
 function home_url( $p = '' ) { return 'https://example.test' . $p; }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
 function get_user_by( $f, $v ) { return false; }
+function esc_url_raw( $u ) { return (string) $u; }
+function wp_get_current_user() { return $GLOBALS['sw_user'] ?? (object) array( 'ID' => 0, 'user_email' => '' ); }
+function get_locale() { return 'en_US'; }
 function get_post( $id ) { return null; }
 function apply_filters( $h, $v ) { if ( 'slotwise_quote' === $h && isset( $GLOBALS['sw_price_filter'] ) ) { return call_user_func( $GLOBALS['sw_price_filter'], $v ); } return $v; }
 function add_filter( $h, $cb, $p = 10, $n = 1 ) { add_action( $h, $cb, $p, $n ); }
@@ -142,12 +145,13 @@ class WP_REST_Request implements ArrayAccess {
 	public function offsetUnset( $o ): void { unset( $this->p[ $o ] ); }
 }
 
-foreach ( array( 'db', 'install', 'settings', 'catalog', 'schedule', 'availability', 'pricing', 'bookings', 'payments', 'notify', 'rest', 'rest-admin', 'frontend', 'admin' ) as $part ) {
+foreach ( array( 'db', 'install', 'settings', 'catalog', 'schedule', 'availability', 'pricing', 'bookings', 'payments', 'templates', 'notify', 'account', 'waitlist', 'reminders', 'rest', 'rest-admin', 'frontend', 'admin' ) as $part ) {
 	require SLOTWISE_DIR . "includes/class-sw-$part.php";
 }
 SW_Install::create_tables();
 SW_Notify::init();
 SW_Payments::init();
+SW_Waitlist::init();
 
 function sw_check( $cond, $msg ) {
 	echo ( $cond ? 'ok   ' : 'FAIL ' ) . $msg . "\n";

@@ -109,13 +109,13 @@ export default function Bookings( { query, setQuery, ctx } ) {
 									<tr key={ b.id } className="sw-row" tabIndex="0" onClick={ () => ctx.openBooking( b.id ) } onKeyDown={ ( e ) => e.key === 'Enter' && ctx.openBooking( b.id ) }>
 										<td>
 											<strong>{ formatDate( b.date, { weekday: 'short', day: 'numeric', month: 'short' } ) }</strong>
-											<span className="sw-muted sw-block">
+											<span className="sw-muted sw-sub">
 												{ b.type === 'rental' ? `→ ${ formatDate( b.endDate, { day: 'numeric', month: 'short' } ) }` : `${ time( b.start ) }–${ time( b.end ) }` }
 											</span>
 										</td>
 										<td>
 											<strong>{ b.customer ? b.customer.name : '—' }</strong>
-											<span className="sw-muted sw-block">{ b.customer && ( b.customer.phone || b.customer.email ) }</span>
+											<span className="sw-muted sw-sub">{ b.customer && ( b.customer.phone || b.customer.email ) }</span>
 										</td>
 										<td>
 											<span className="sw-dot" style={ { background: b.service.color } } /> { b.service.name }
@@ -125,7 +125,7 @@ export default function Bookings( { query, setQuery, ctx } ) {
 										<td className="sw-num">
 											{ money( b.price, b.currency ) }
 											{ b.price > 0 && (
-												<span className="sw-block">
+												<span className="sw-sub">
 													<PayBadge b={ b } />
 												</span>
 											) }

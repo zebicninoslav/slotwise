@@ -225,9 +225,10 @@ class SW_Availability {
 	 * @param string $from       Y-m-d.
 	 * @param string $to         Y-m-d (inclusive).
 	 * @param bool   $staff_mode Include past and closed sessions.
+	 * @param int    $ignore     Booking to leave out of the seat counts.
 	 * @return array
 	 */
-	public static function sessions( array $svc, $from, $to, $staff_mode = false ) {
+	public static function sessions( array $svc, $from, $to, $staff_mode = false, $ignore = 0 ) {
 		$rows = SW_DB::rows(
 			"SELECT * FROM {sessions} WHERE service_id = %d AND start_at >= %s AND start_at < %s" . ( $staff_mode ? '' : " AND status = 'active'" ) . ' ORDER BY start_at ASC',
 			array( $svc['id'], $from . ' 00:00:00', SW_DB::add_days( $to, 1 ) . ' 00:00:00' )
@@ -237,7 +238,7 @@ class SW_Availability {
 		}
 		$ids  = array_map( 'intval', array_column( $rows, 'id' ) );
 		$used = array();
-		foreach ( SW_DB::rows( 'SELECT session_id, SUM(quantity) AS seats FROM {bookings} WHERE session_id IN (' . SW_DB::in( $ids ) . ') AND ' . self::active_sql() . ' GROUP BY session_id', $ids ) as $r ) {
+		foreach ( SW_DB::rows( 'SELECT session_id, SUM(quantity) AS seats FROM {bookings} WHERE session_id IN (' . SW_DB::in( $ids ) . ') AND id <> %d AND ' . self::active_sql() . ' GROUP BY session_id', array_merge( $ids, array( (int) $ignore ) ) ) as $r ) {
 			$used[ (int) $r['session_id'] ] = (int) $r['seats'];
 		}
 		$earliest = self::earliest( $svc );
@@ -408,10 +409,11 @@ class SW_Availability {
 	 * @param array  $svc   Service.
 	 * @param string $month Y-m.
 	 * @param int    $staff Staff filter (appointments).
-	 * @param int    $qty   Seats/units needed.
+	 * @param int    $qty    Seats/units needed.
+	 * @param int    $ignore Booking to leave out (the customer moving it).
 	 * @return array
 	 */
-	public static function month( array $svc, $month, $staff = 0, $qty = 1 ) {
+	public static function month( array $svc, $month, $staff = 0, $qty = 1, $ignore = 0 ) {
 		$first = $month . '-01';
 		$last  = gmdate( 'Y-m-t', strtotime( $first . ' 12:00:00 UTC' ) );
 		$today = SW_DB::today();
@@ -420,7 +422,7 @@ class SW_Availability {
 
 		if ( 'event' === $svc['type'] ) {
 			$by_day = array();
-			foreach ( self::sessions( $svc, $first, $last ) as $s ) {
+			foreach ( self::sessions( $svc, $first, $last, false, $ignore ) as $s ) {
 				$by_day[ $s['date'] ][] = $s;
 			}
 			for ( $d = $first; $d <= $last; $d = SW_DB::add_days( $d, 1 ) ) {
@@ -437,7 +439,7 @@ class SW_Availability {
 
 		if ( 'rental' === $svc['type'] ) {
 			$r     = $svc['rental'];
-			$units = self::units( $svc, $first, $last );
+			$units = self::units( $svc, $first, $last, $ignore );
 			foreach ( $units as $d => $u ) {
 				$bookable = $d >= $today && $d <= $max;
 				$days[]   = array(
@@ -456,7 +458,7 @@ class SW_Availability {
 				if ( SW_Schedule::closed_all_day( $svc['id'], $d ) ) {
 					$status = 'closed';
 				} else {
-					$slots  = self::slots( $svc, $d, $staff, $qty );
+					$slots  = self::slots( $svc, $d, $staff, $qty, array( 'ignore' => $ignore ) );
 					$status = $slots ? 'open' : ( self::has_hours( $svc, $d, $staff ) ? 'full' : 'unavailable' );
 				}
 			}

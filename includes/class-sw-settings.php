@@ -36,6 +36,16 @@ class SW_Settings {
 			'payment'        => 'none',
 			'holdMinutes'    => 30,
 			'deposit'        => array( 'type' => 'none', 'value' => 0 ),
+			'customerCancel'     => true,
+			'cancelHours'        => 24,
+			'customerReschedule' => true,
+			'rescheduleHours'    => 24,
+			'rescheduleLimit'    => 0,
+			'reminderHours'      => 24,
+			'reminder2Hours'     => 0,
+			'followUpHours'      => 0,
+			'reviewUrl'          => '',
+			'waitlist'           => true,
 		);
 	}
 
@@ -72,6 +82,9 @@ class SW_Settings {
 		if ( isset( $in['notifyEmail'] ) && '' !== trim( (string) $in['notifyEmail'] ) && '' === $next['notifyEmail'] ) {
 			return new WP_Error( 'sw_email', __( 'Please enter a valid email address.', 'slotwise' ), array( 'status' => 400 ) );
 		}
+		if ( isset( $in['reviewUrl'] ) && '' !== trim( (string) $in['reviewUrl'] ) && '' === $next['reviewUrl'] ) {
+			return new WP_Error( 'sw_url', __( 'Please enter a full link starting with https://', 'slotwise' ), array( 'status' => 400, 'field' => 'reviewUrl' ) );
+		}
 		update_option( self::OPTION, $next );
 		return $next;
 	}
@@ -103,6 +116,16 @@ class SW_Settings {
 			'payment'       => 'woocommerce' === $s['payment'] ? 'woocommerce' : 'none',
 			'holdMinutes'   => max( 5, min( 1440, (int) $s['holdMinutes'] ) ),
 			'deposit'       => SW_Pricing::clean_deposit( (array) $s['deposit'], false ),
+			'customerCancel'     => (bool) $s['customerCancel'],
+			'cancelHours'        => max( 0, min( 2160, (int) $s['cancelHours'] ) ),
+			'customerReschedule' => (bool) $s['customerReschedule'],
+			'rescheduleHours'    => max( 0, min( 2160, (int) $s['rescheduleHours'] ) ),
+			'rescheduleLimit'    => max( 0, min( 20, (int) $s['rescheduleLimit'] ) ),
+			'reminderHours'      => max( 0, min( 720, (int) $s['reminderHours'] ) ),
+			'reminder2Hours'     => max( 0, min( 720, (int) $s['reminder2Hours'] ) ),
+			'followUpHours'      => max( 0, min( 720, (int) $s['followUpHours'] ) ),
+			'reviewUrl'          => preg_match( '~^https?://~i', trim( (string) $s['reviewUrl'] ) ) ? esc_url_raw( trim( (string) $s['reviewUrl'] ) ) : '',
+			'waitlist'           => (bool) $s['waitlist'],
 		);
 	}
 

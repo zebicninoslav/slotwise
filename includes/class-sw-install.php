@@ -36,8 +36,18 @@ class SW_Install {
 			SW_Schedule::save_week( 'business', 0, $week );
 		}
 		SW_Frontend::create_page();
-		if ( ! wp_next_scheduled( 'slotwise_release_holds' ) ) {
-			wp_schedule_event( time() + 300, 'slotwise_five_minutes', 'slotwise_release_holds' );
+		SW_Frontend::create_account_page();
+		self::schedule();
+	}
+
+	/**
+	 * Background jobs: releasing unpaid places, reminders and waiting lists.
+	 */
+	public static function schedule() {
+		foreach ( array( 'slotwise_release_holds', 'slotwise_reminders' ) as $hook ) {
+			if ( ! wp_next_scheduled( $hook ) ) {
+				wp_schedule_event( time() + 300, 'slotwise_five_minutes', $hook );
+			}
 		}
 	}
 
@@ -46,10 +56,11 @@ class SW_Install {
 	 */
 	public static function deactivate() {
 		wp_clear_scheduled_hook( 'slotwise_release_holds' );
+		wp_clear_scheduled_hook( 'slotwise_reminders' );
 	}
 
 	/**
-	 * Five-minute schedule for releasing unpaid places.
+	 * Five-minute schedule for the background jobs.
 	 *
 	 * @param array $schedules Schedules.
 	 * @return array
@@ -68,8 +79,9 @@ class SW_Install {
 	public static function maybe_upgrade() {
 		if ( get_option( 'slotwise_db_version' ) !== SLOTWISE_DB_VERSION ) {
 			self::create_tables();
-			if ( function_exists( 'wp_next_scheduled' ) && ! wp_next_scheduled( 'slotwise_release_holds' ) ) {
-				wp_schedule_event( time() + 300, 'slotwise_five_minutes', 'slotwise_release_holds' );
+			SW_Frontend::create_account_page();
+			if ( function_exists( 'wp_next_scheduled' ) ) {
+				self::schedule();
 			}
 		}
 	}
@@ -186,6 +198,8 @@ class SW_Install {
 				email varchar(190) NOT NULL DEFAULT '',
 				phone varchar(40) NOT NULL DEFAULT '',
 				note text NULL,
+				access_token varchar(40) NOT NULL DEFAULT '',
+				access_expires datetime NULL,
 				created_at datetime NOT NULL,
 				PRIMARY KEY  (id),
 				KEY email (email)
@@ -222,6 +236,8 @@ class SW_Install {
 				payment_status varchar(12) NOT NULL DEFAULT 'none',
 				payment_method varchar(20) NOT NULL DEFAULT '',
 				order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				reschedules smallint(5) unsigned NOT NULL DEFAULT 0,
+				cancel_reason varchar(255) NOT NULL DEFAULT '',
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id),
@@ -263,6 +279,35 @@ class SW_Install {
 				active tinyint(1) NOT NULL DEFAULT 1,
 				position int(11) NOT NULL DEFAULT 0,
 				PRIMARY KEY  (id)
+			) $c;",
+			'CREATE TABLE ' . $t( 'messages' ) . " (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				booking_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				kind varchar(40) NOT NULL,
+				recipient varchar(190) NOT NULL DEFAULT '',
+				subject varchar(255) NOT NULL DEFAULT '',
+				status varchar(10) NOT NULL DEFAULT 'sent',
+				created_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				KEY booking_kind (booking_id,kind)
+			) $c;",
+			'CREATE TABLE ' . $t( 'waitlist' ) . " (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				token varchar(40) NOT NULL,
+				service_id bigint(20) unsigned NOT NULL,
+				session_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				staff_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				date date NOT NULL,
+				end_date date NULL,
+				quantity smallint(5) unsigned NOT NULL DEFAULT 1,
+				customer_id bigint(20) unsigned NOT NULL,
+				status varchar(10) NOT NULL DEFAULT 'waiting',
+				notified_at datetime NULL,
+				created_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				KEY service_date (service_id,date),
+				KEY status (status),
+				KEY customer_id (customer_id)
 			) $c;",
 		);
 		foreach ( $sql as $q ) {

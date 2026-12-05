@@ -990,3 +990,321 @@ label.sw-extra__main {
 	display: flex;
 	justify-content: space-between;
 }
+
+/* ------------------------------------------------------------------ */
+/* Waiting list, changing a booking, My bookings                       */
+/* ------------------------------------------------------------------ */
+.sw-panel__top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px 16px;
+}
+
+.sw-my-link {
+	font-size: 14px;
+	font-weight: 600;
+}
+
+/* A full day you can still wait for: clickable but clearly not free. */
+.sw-day.is-waitable:not(:disabled) {
+	border-color: var(--sw-line);
+	border-style: dashed;
+	background: #fff;
+	color: var(--sw-muted);
+}
+
+.sw-day.is-waitable:not(:disabled):hover {
+	border-color: var(--sw-muted);
+}
+
+.sw-full-day {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 10px;
+}
+
+.sw-wait-link {
+	align-self: flex-start;
+	margin-top: 8px;
+	font-size: 14px;
+	text-align: left;
+}
+
+.sw-wait {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin-top: 12px;
+	padding: 16px;
+	border: 1px solid var(--sw-line);
+	border-radius: var(--sw-radius);
+	background: var(--sw-bg);
+}
+
+.sw-wait p {
+	margin: 0;
+}
+
+.sw-wait__head {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.sw-wait__grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+	gap: 12px;
+}
+
+.sw-wait--done {
+	border-color: var(--sw-green-soft);
+	background: color-mix(in srgb, var(--sw-green-soft) 45%, #fff);
+}
+
+.sw-result__notice {
+	margin: 0;
+	padding: 10px 14px;
+	border-radius: 10px;
+	background: var(--sw-green-soft);
+	color: var(--sw-green);
+	font-weight: 600;
+	text-align: center;
+}
+
+.sw-manage {
+	display: flex;
+	flex-direction: column;
+	align-self: stretch;
+	gap: 12px;
+	padding-top: 14px;
+	border-top: 1px solid var(--sw-line);
+}
+
+.sw-manage__rule {
+	margin: 0;
+	color: var(--sw-muted);
+	font-size: 14px;
+	text-align: center;
+}
+
+.sw-manage__box {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 16px;
+	border: 1px solid var(--sw-line);
+	border-radius: var(--sw-radius);
+	background: #fff;
+	text-align: left;
+}
+
+.sw-manage__box p {
+	margin: 0;
+}
+
+.sw-manage__move {
+	width: min(1000px, calc(100vw - 32px));
+	align-self: center;
+}
+
+.sw-manage__move-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+/* My bookings */
+.sw-account,
+.sw-signin {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	max-width: 720px;
+	margin: 0 auto;
+}
+
+.sw-signin {
+	max-width: 440px;
+}
+
+.sw-signin p,
+.sw-account p {
+	margin: 0;
+}
+
+.sw-signin--sent {
+	align-items: center;
+	text-align: center;
+}
+
+.sw-account__head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.sw-account__actions {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.sw-account__title {
+	margin: 10px 0 0;
+	color: var(--sw-muted);
+	font-size: 13px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+}
+
+.sw-account__list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.sw-account__empty {
+	padding: 18px;
+	border: 1px dashed var(--sw-line);
+	border-radius: var(--sw-radius);
+	color: var(--sw-muted);
+	text-align: center;
+}
+
+.sw-account__past summary {
+	margin: 10px 0;
+	color: var(--sw-muted);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.sw-bcard {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 14px 16px;
+	border: 1px solid var(--sw-line);
+	border-left: 4px solid var(--sw-svc, var(--sw-accent));
+	border-radius: var(--sw-radius);
+	background: #fff;
+	color: var(--sw-text) !important;
+	text-decoration: none !important;
+	transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+a.sw-bcard:hover {
+	box-shadow: 0 4px 14px rgba(15, 23, 42, 0.07);
+}
+
+.sw-bcard.is-past {
+	opacity: 0.75;
+}
+
+.sw-bcard__date {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: center;
+	width: 48px;
+	line-height: 1.1;
+}
+
+.sw-bcard__date strong {
+	font-size: 22px;
+}
+
+.sw-bcard__date span {
+	color: var(--sw-muted);
+	font-size: 12px;
+	text-transform: uppercase;
+}
+
+.sw-bcard__body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.sw-bcard__body > span {
+	color: var(--sw-muted);
+	font-size: 14px;
+}
+
+.sw-bcard__meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	margin-top: 4px;
+	font-size: 13px !important;
+}
+
+.sw-bcard__go {
+	flex: none;
+	color: var(--sw-accent);
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.sw-bcard__actions {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	gap: 8px;
+	justify-content: flex-end;
+}
+
+.sw-state {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--sw-bg);
+	color: var(--sw-muted);
+	font-weight: 600;
+}
+
+.sw-state--approved {
+	background: var(--sw-green-soft);
+	color: var(--sw-green);
+}
+
+.sw-state--pending,
+.sw-state--unpaid {
+	background: var(--sw-amber-soft);
+	color: var(--sw-amber);
+}
+
+.sw-state--cancelled,
+.sw-state--rejected {
+	background: var(--sw-red-soft);
+	color: var(--sw-red);
+}
+
+@media (max-width: 560px) {
+	.sw-bcard {
+		flex-wrap: wrap;
+	}
+
+	.sw-bcard__go,
+	.sw-bcard__actions {
+		width: 100%;
+		justify-content: flex-start;
+		padding-left: 62px;
+	}
+}
+
+.sw-actions--left {
+	align-items: center;
+	justify-content: flex-start;
+	gap: 16px;
+}

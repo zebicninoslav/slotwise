@@ -10,6 +10,7 @@ import { Button, Spinner, ErrorBox } from '../shared/ui';
 import { WhenAppointment, WhenEvent, WhenRental } from './When';
 import Details from './Details';
 import Result from './Result';
+import Account from './Account';
 import './style.css';
 
 export function priceFor( svc, qty, pick ) {
@@ -178,6 +179,7 @@ function Summary( { svc, staff, staffId, pick, qty, sessions, quote } ) {
 function App( { config } ) {
 	const params = new URLSearchParams( window.location.search );
 	const viewing = params.get( 'booking' ) && params.get( 'key' );
+	const account = config.mode === 'account' || params.get( 'account' ) || ( params.get( 'customer' ) && params.get( 'key' ) );
 	const [ data, setData ] = useState( null );
 	const [ error, setError ] = useState( '' );
 	const [ step, setStep ] = useState( 'service' );
@@ -197,15 +199,26 @@ function App( { config } ) {
 			.then( ( res ) => {
 				setup( { ...res.settings, locale: config.locale } );
 				setData( res );
-				const preset = res.services.find( ( s ) => s.id === config.service ) || ( res.services.length === 1 ? res.services[ 0 ] : null );
+				// A link from a waiting-list email: ?service=3&date=…|session=…|from=…&to=…
+				const linked = Number( params.get( 'service' ) ) || 0;
+				const preset = res.services.find( ( s ) => s.id === ( linked || config.service ) ) || ( res.services.length === 1 ? res.services[ 0 ] : null );
 				if ( preset ) {
 					choose( preset, res );
+					if ( linked === preset.id ) {
+						const q = Math.max( 1, Number( params.get( 'quantity' ) ) || 1 );
+						if ( params.get( 'date' ) || params.get( 'session' ) || params.get( 'from' ) ) {
+							setPick( { date: params.get( 'date' ) || undefined, sessionId: Number( params.get( 'session' ) ) || 0, from: params.get( 'from' ) || undefined, to: params.get( 'to' ) || undefined } );
+							setStaffId( Number( params.get( 'staff' ) ) || 0 );
+							setQty( q );
+							setStep( 'when' );
+						}
+					}
 				}
 			} )
 			.catch( ( e ) => setError( errorMessage( e ) ) );
 	};
 	useEffect( () => {
-		if ( ! viewing ) {
+		if ( ! viewing && ! account ) {
 			load();
 		}
 	}, [] );
@@ -247,6 +260,9 @@ function App( { config } ) {
 		return [ ...list, 'when', 'details' ];
 	}, [ svc, data ] );
 
+	if ( account && ! viewing ) {
+		return <Account config={ config } />;
+	}
 	if ( viewing ) {
 		return <Result reference={ params.get( 'booking' ) } token={ params.get( 'key' ) } config={ config } />;
 	}
@@ -292,7 +308,14 @@ function App( { config } ) {
 
 			{ step === 'service' && (
 				<div className="sw-panel">
-					<h2 className="sw-panel__title">{ __( 'What would you like to book?', 'slotwise' ) }</h2>
+					<div className="sw-panel__top">
+						<h2 className="sw-panel__title">{ __( 'What would you like to book?', 'slotwise' ) }</h2>
+						{ data.accountUrl && (
+							<a className="sw-link sw-my-link" href={ data.accountUrl }>
+								{ __( 'My bookings', 'slotwise' ) }
+							</a>
+						) }
+					</div>
 					{ cats.length > 1 && (
 						<div className="sw-tabs" role="tablist">
 							<button type="button" role="tab" aria-selected={ ! category } onClick={ () => setCategory( 0 ) }>
@@ -333,9 +356,9 @@ function App( { config } ) {
 						{ step === 'when' && (
 							<>
 								<h2 className="sw-panel__title">{ svc.type === 'rental' ? __( 'Choose your dates', 'slotwise' ) : __( 'Choose a time', 'slotwise' ) }</h2>
-								{ svc.type === 'appointment' && <WhenAppointment svc={ svc } staffId={ staffId } today={ data.today } pick={ pick } setPick={ setPick } qty={ qty } setQty={ setQty } onNext={ () => setStep( 'details' ) } /> }
-								{ svc.type === 'event' && <WhenEvent svc={ svc } today={ data.today } pick={ pick } setPick={ setPick } qty={ qty } setQty={ setQty } onNext={ () => setStep( 'details' ) } /> }
-								{ svc.type === 'rental' && <WhenRental svc={ svc } today={ data.today } pick={ pick } setPick={ setPick } qty={ qty } setQty={ setQty } onNext={ () => setStep( 'details' ) } /> }
+								{ svc.type === 'appointment' && <WhenAppointment svc={ svc } staffId={ staffId } today={ data.today } pick={ pick } setPick={ setPick } qty={ qty } setQty={ setQty } waitlist={ data.settings.waitlist } onNext={ () => setStep( 'details' ) } /> }
+								{ svc.type === 'event' && <WhenEvent svc={ svc } today={ data.today } pick={ pick } setPick={ setPick } qty={ qty } setQty={ setQty } waitlist={ data.settings.waitlist } onNext={ () => setStep( 'details' ) } /> }
+								{ svc.type === 'rental' && <WhenRental svc={ svc } today={ data.today } pick={ pick } setPick={ setPick } qty={ qty } setQty={ setQty } waitlist={ data.settings.waitlist } onNext={ () => setStep( 'details' ) } /> }
 							</>
 						) }
 						{ step === 'details' && (
